@@ -7,6 +7,13 @@ use std::path::{Path, PathBuf};
 
 pub const SYSTEM_CONFIG_PATH: &str = "/etc/face-auth.toml";
 
+/// Default directory holding ONNX models. Overridden at build time by RPM
+/// packaging (`FACE_AUTH_SHARE_DIR=/usr/share/face-auth`).
+const DEFAULT_SHARE_DIR: &str = match option_env!("FACE_AUTH_SHARE_DIR") {
+    Some(dir) => dir,
+    None => "/usr/local/share/face-auth",
+};
+
 /// Default embeddings location. Must stay root-owned and 0700 — see deploy.sh.
 pub const DEFAULT_EMBEDDINGS_DIR: &str = "/var/lib/face-auth";
 
@@ -212,7 +219,7 @@ impl FaceAuthConfig {
     pub fn model_path(&self) -> String {
         self.model_path
             .clone()
-            .unwrap_or_else(|| "/usr/local/share/face-auth/w600k_mbf.onnx".to_string())
+            .unwrap_or_else(|| format!("{DEFAULT_SHARE_DIR}/w600k_mbf.onnx"))
     }
 
     pub fn capture_timeout_ms(&self) -> i32 {
@@ -231,7 +238,7 @@ impl FaceAuthConfig {
     pub fn detector_model_path(&self) -> String {
         self.detector_model_path
             .clone()
-            .unwrap_or_else(|| "/usr/local/share/face-auth/version-slim-320.onnx".to_string())
+            .unwrap_or_else(|| format!("{DEFAULT_SHARE_DIR}/version-slim-320.onnx"))
     }
 
     pub fn detector_threshold(&self) -> f32 {
@@ -340,7 +347,7 @@ mod tests {
         cfg.apply_user_overlay(&overlay);
         assert_eq!(cfg.embeddings_dir(), PathBuf::from(DEFAULT_EMBEDDINGS_DIR));
         assert!(cfg.model_path().starts_with("/usr/local/share"));
-        assert!(cfg.detector_model_path().starts_with("/usr/local/share"));
+        assert!(cfg.detector_model_path().starts_with(DEFAULT_SHARE_DIR));
     }
 
     #[test]

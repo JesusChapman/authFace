@@ -377,9 +377,16 @@ fn ioctl(fd: i32, request: u64, arg: *mut c_void) -> Result<i32> {
 /// would be picked as the authentication camera ahead of the real IR sensor.
 pub fn name_suggests_ir(name: &str) -> bool {
     let lower = name.to_lowercase();
-    lower
+    if lower
         .split(|c: char| !c.is_ascii_alphanumeric())
         .any(|word| word == "ir" || word == "infrared")
+    {
+        return true;
+    }
+    // V4L2 truncates card names to 31 bytes (V4L2_CARD_LEN - 1), which turns
+    // e.g. "Integrated Camera: Integrated IR" into
+    // "Integrated Camera: Integrated I".
+    name.len() == 31 && lower.ends_with(" i")
 }
 
 /// Enumerate IR capture devices, best candidate first.
@@ -467,6 +474,7 @@ mod tests {
         assert!(name_suggests_ir("Chicony USB2.0 Camera: Infrared"));
         assert!(name_suggests_ir("ir-camera"));
         assert!(name_suggests_ir("IR"));
+        assert!(name_suggests_ir("Integrated Camera: Integrated I"));
     }
 
     #[test]
@@ -476,5 +484,6 @@ mod tests {
         assert!(!name_suggests_ir("Logitech BRIO"));
         assert!(!name_suggests_ir("Integrated Webcam"));
         assert!(!name_suggests_ir("Mirror Cam"));
+        assert!(!name_suggests_ir("USB Camera I"));
     }
 }

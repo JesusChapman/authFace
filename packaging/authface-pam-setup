@@ -1,0 +1,109 @@
+#!/usr/bin/bash
+# Manage authFace PAM integration for sudo, gdm-password, and swaylock.
+# Handles both traditional /etc/pam.d and stateless /usr/lib/pam.d (Fedora 45+).
+set -euo pipefail
+
+FACE_AUTH_BIN="${FACE_AUTH_BIN:-/usr/bin/face-auth}"
+PAM_LINE="auth       sufficient  pam_exec.so quiet ${FACE_AUTH_BIN}"
+PAM_PATTERN='pam_exec\.so.*/usr(/local)?/bin/face-auth'
+ETC_PAM_DIR="/etc/pam.d"
+VENDOR_PAM_DIR="/usr/lib/pam.d"
+SERVICES=("sudo" "gdm-password" "swaylock")
+
+enable_service() {
+    local service="$1"
+    local etc_conf="${ETC_PAM_DIR}/${service}"
+    local vendor_conf="${VENDOR_PAM_DIR}/${service}"
+
+    if [ ! -f "$etc_conf" ]; then
+        if [ -f "$vendor_conf" ]; then
+            cp -p "$vendor_conf" "$etc_conf"
+        else
+            return 0
+        fi
+    fi
+
+    if grep -Eq "$PAM_PATTERN" "$etc_conf"; then
+        # Update path in-place if migrating from /usr/local/bin to /usr/bin.
+        sed -i -E "s|/usr/local/bin/face-auth|${FACE_AUTH_BIN}|g" "$etc_conf"
+        return 0
+    fi
+
+    if [ "$service" = "gdm-password" ] && grep -Eq '^auth.*pam_selinux_permit\.so$' "$etc_conf"; then
+        sed -i "/^auth.*pam_selinux_permit\.so\$/a ${PAM_LINE}" "$etc_conf"
+    elif grep -q '^#%PAM-1\.0' "$etc_conf"; then
+        sed -i "/^#%PAM-1\.0/a ${PAM_LINE}" "$etc_conf"
+    else
+        sed -i "1i ${PAM_LINE}" "$etc_conf"
+    fi
+
+    echo "authface: enabled PAM integration for ${service} (${etc_conf})"
+}
+
+disable_service() {
+    local service="$1"
+    local etc_conf="${ETC_PAM_DIR}/${service}"
+    local vendor_conf="${VENDOR_PAM_DIR}/${service}"
+
+    if [ ! -f "$etc_conf" ]; then
+        return 0
+    fi
+
+    if grep -Eq "$PAM_PATTERN" "$etc_conf"; then
+        sed -i -E "/${PAM_PATTERN}/d" "$etc_conf"
+        echo "authface: disabled PAM integration for ${service} (${etc_conf})"
+    fi
+
+    # If removing our line leaves /etc/pam.d/<svc> identical to /usr/lib/pam.d/<svc>,
+    # drop the override so the system returns to Fedora's vendor file.
+    if [ -f "$vendor_conf" ] && cmp -s "$etc_conf" "$vendor_conf"; then
+        rm -f "$etc_conf"
+        echo "authface: removed redundant override ${etc_conf}"
+    fi
+}
+
+status_service() {
+    local service="$1"
+    local etc_conf="${ETC_PAM_DIR}/${service}"
+    local vendor_conf="${VENDOR_PAM_DIR}/${service}"
+
+    if [ -f "$etc_conf" ] && grep -Eq "$PAM_PATTERN" "$etc_conf"; then
+        echo "${service}: enabled (${etc_conf})"
+    elif [ -f "$etc_conf" ] || [ -f "$vendor_conf" ]; then
+        echo "${service}: disabled"
+    else
+        echo "${service}: not installed"
+    fi
+}
+
+action="${1:-status}"
+
+case "$action" in
+    enable)
+        if [ "$(id -u)" -ne 0 ]; then
+            echo "Error: 'enable' must be run as root." >&2
+            exit 1
+        fi
+        for svc in "${SERVICES[@]}"; do
+            enable_service "$svc"
+        done
+        ;;
+    disable)
+        if [ "$(id -u)" -ne 0 ]; then
+            echo "Error: 'disable' must be run as root." >&2
+            exit 1
+        fi
+        for svc in "${SERVICES[@]}"; do
+            disable_service "$svc"
+        done
+        ;;
+    status)
+        for svc in "${SERVICES[@]}"; do
+            status_service "$svc"
+        done
+        ;;
+    *)
+        echo "Usage: $0 {enable|disable|status}" >&2
+        exit 1
+        ;;
+esac

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>authFace</vendor>
+  <vendor_url>https://github.com/JesusChapman/authFace</vendor_url>
+
+  <action id="com.github.pfalkingham.face-auth.enroll">
+    <description>Enroll face authentication templates</description>
+    <description xml:lang="es">Registrar plantillas de autenticación facial</description>
+    <message>Authentication is required to enroll or update face recognition data.</message>
+    <message xml:lang="es">Se requiere autenticación para registrar o actualizar los datos de reconocimiento facial.</message>
+    <icon_name>com.github.pfalkingham.face-auth-gtk</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/face-enroll</annotate>
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
+  </action>
+
+  <action id="com.github.pfalkingham.face-auth.verify">
+    <description>Verify face authentication templates</description>
+    <description xml:lang="es">Verificar plantillas de autenticación facial</description>
+    <message>Authentication is required to test stored face recognition data.</message>
+    <message xml:lang="es">Se requiere autenticación para probar los datos de reconocimiento facial guardados.</message>
+    <icon_name>com.github.pfalkingham.face-auth-gtk</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/face-auth</annotate>
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
+  </action>
+</policyconfig>

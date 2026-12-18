@@ -4,6 +4,14 @@ target/
 # Dependencies
 .cargo/
 .rustup/
+vendor/
+
+# RPM / packaging artifacts
+*.rpm
+*.src.rpm
+*.tar.gz
+*.tar.xz
+rpmbuild/
 
 # Model file (downloaded by deploy.sh)
 models/

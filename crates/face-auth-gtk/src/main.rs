@@ -13,11 +13,16 @@ use preview::{CaptureController, PreviewEvent};
 const APP_ID: &str = "com.github.pfalkingham.face-auth-gtk";
 const ENROLL_FRAMES: usize = 5;
 
-// Absolute paths: pkexec resolves a bare name against the *caller's* PATH, and
-// these always install to /usr/local/bin even when the GUI itself went to
-// ~/.local/bin on an immutable system.
-const FACE_ENROLL_BIN: &str = "/usr/local/bin/face-enroll";
-const FACE_AUTH_BIN: &str = "/usr/local/bin/face-auth";
+// Absolute paths: pkexec resolves a bare name against the *caller's* PATH.
+// RPM builds override FACE_AUTH_BIN_DIR to /usr/bin; deploy.sh uses /usr/local/bin.
+const FACE_BIN_DIR: &str = match option_env!("FACE_AUTH_BIN_DIR") {
+    Some(dir) => dir,
+    None => "/usr/local/bin",
+};
+
+fn helper_bin(name: &str) -> String {
+    format!("{FACE_BIN_DIR}/{name}")
+}
 
 struct GuiState {
     controller: RefCell<CaptureController>,
@@ -323,21 +328,21 @@ impl PrivilegedAction {
     fn command(self, user: &str) -> Vec<String> {
         match self {
             PrivilegedAction::Enroll => vec![
-                FACE_ENROLL_BIN.into(),
+                helper_bin("face-enroll"),
                 "--user".into(),
                 user.into(),
                 "--frames".into(),
                 ENROLL_FRAMES.to_string(),
             ],
             PrivilegedAction::Improve => vec![
-                FACE_ENROLL_BIN.into(),
+                helper_bin("face-enroll"),
                 "--user".into(),
                 user.into(),
                 "--frames".into(),
                 ENROLL_FRAMES.to_string(),
                 "--improve".into(),
             ],
-            PrivilegedAction::Test => vec![FACE_AUTH_BIN.into(), "--verify".into(), user.into()],
+            PrivilegedAction::Test => vec![helper_bin("face-auth"), "--verify".into(), user.into()],
         }
     }
 
