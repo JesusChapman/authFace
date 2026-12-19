@@ -1,8 +1,8 @@
 %global debug_package %{nil}
-%global ext_uuid authface-scan-indicator@samvivan.local
+%global ext_uuid authface-scan-indicator@jesuschapman.dev
 
 Name:           authface
-Version:        0.1.0
+Version:        0.2.0
 Release:        1%{?dist}
 Summary:        Windows Hello-style IR camera face unlock for Linux
 License:        MIT
@@ -94,7 +94,7 @@ export FACE_AUTH_SHARE_DIR="%{_datadir}/face-auth"
 export FACE_AUTH_BIN_DIR="%{_bindir}"
 export CARGO_HOME="$PWD/.cargo-home"
 
-cargo build --release --offline --locked -p face-auth -p face-enroll -p face-auth-gtk
+cargo build --release --offline --locked -p face-auth -p face-enroll -p authface-gui
 
 checkmodule -M -m -o selinux/face_auth.mod selinux/face-auth.te
 semodule_package -o selinux/face_auth.pp -m selinux/face_auth.mod
@@ -121,28 +121,31 @@ sed -e 's|/usr/local/share/face-auth|%{_datadir}/face-auth|g' \
     config/face-auth.toml.example > config/face-auth.toml.fedora
 install -Dm0644 config/face-auth.toml.fedora %{buildroot}%{_sysconfdir}/face-auth.toml
 
-# Root-owned template store + tmpfiles entry
+# Root-owned template store + non-sensitive UI metadata mirror + tmpfiles entry
 install -d -m 0700 %{buildroot}%{_sharedstatedir}/face-auth
+install -d -m 0755 %{buildroot}%{_sharedstatedir}/face-auth-meta
 install -Dm0644 packaging/authface.tmpfiles %{buildroot}%{_tmpfilesdir}/authface.conf
 
 # PAM setup helper
 install -Dm0755 packaging/authface-pam-setup %{buildroot}%{_libexecdir}/authface-pam-setup
 
 # Polkit action policy
-install -Dm0644 packaging/com.github.pfalkingham.face-auth.policy \
-    %{buildroot}%{_datadir}/polkit-1/actions/com.github.pfalkingham.face-auth.policy
+install -Dm0644 packaging/dev.jesuschapman.authface.policy \
+    %{buildroot}%{_datadir}/polkit-1/actions/dev.jesuschapman.authface.policy
 
 # SELinux policy module
 install -Dm0644 selinux/face_auth.pp %{buildroot}%{_datadir}/selinux/packages/face_auth.pp
 install -Dm0644 selinux/face-auth.te %{buildroot}%{_datadir}/face-auth/selinux/face-auth.te
 
 # Optional GTK4 GUI
-install -Dm0755 target/release/face-auth-gtk %{buildroot}%{_bindir}/face-auth-gtk
-install -Dm0644 data/com.github.pfalkingham.face-auth-gtk.desktop \
-    %{buildroot}%{_datadir}/applications/com.github.pfalkingham.face-auth-gtk.desktop
-desktop-file-validate %{buildroot}%{_datadir}/applications/com.github.pfalkingham.face-auth-gtk.desktop
-install -Dm0644 data/com.github.pfalkingham.face-auth-gtk.svg \
-    %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/com.github.pfalkingham.face-auth-gtk.svg
+install -Dm0755 target/release/authface-gui %{buildroot}%{_bindir}/authface-gui
+install -Dm0644 data/dev.jesuschapman.authface.desktop \
+    %{buildroot}%{_datadir}/applications/dev.jesuschapman.authface.desktop
+desktop-file-validate %{buildroot}%{_datadir}/applications/dev.jesuschapman.authface.desktop
+install -Dm0644 data/dev.jesuschapman.authface.svg \
+    %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/dev.jesuschapman.authface.svg
+install -Dm0644 data/dev.jesuschapman.authface-symbolic.svg \
+    %{buildroot}%{_datadir}/icons/hicolor/symbolic/apps/dev.jesuschapman.authface-symbolic.svg
 
 # Optional GNOME Shell extension (system-wide)
 install -d %{buildroot}%{_datadir}/gnome-shell/extensions/%{ext_uuid}
@@ -157,6 +160,7 @@ if command -v semodule >/dev/null 2>&1 && selinuxenabled 2>/dev/null; then
     semodule -i %{_datadir}/selinux/packages/face_auth.pp 2>/dev/null || :
 fi
 %{_libexecdir}/authface-pam-setup enable >/dev/null 2>&1 || :
+%{_bindir}/face-enroll --sync-metadata >/dev/null 2>&1 || :
 
 %preun
 if [ "$1" -eq 0 ]; then
@@ -174,19 +178,31 @@ fi
 %{_libexecdir}/authface-pam-setup
 %{_datadir}/face-auth/
 %{_datadir}/selinux/packages/face_auth.pp
-%{_datadir}/polkit-1/actions/com.github.pfalkingham.face-auth.policy
+%{_datadir}/polkit-1/actions/dev.jesuschapman.authface.policy
 %{_tmpfilesdir}/authface.conf
 %dir %attr(0700,root,root) %{_sharedstatedir}/face-auth
+%dir %attr(0755,root,root) %{_sharedstatedir}/face-auth-meta
 
 %files gui
-%{_bindir}/face-auth-gtk
-%{_datadir}/applications/com.github.pfalkingham.face-auth-gtk.desktop
-%{_datadir}/icons/hicolor/scalable/apps/com.github.pfalkingham.face-auth-gtk.svg
+%{_bindir}/authface-gui
+%{_datadir}/applications/dev.jesuschapman.authface.desktop
+%{_datadir}/icons/hicolor/scalable/apps/dev.jesuschapman.authface.svg
+%{_datadir}/icons/hicolor/symbolic/apps/dev.jesuschapman.authface-symbolic.svg
 
 %files -n gnome-shell-extension-authface-scan-indicator
 %{_datadir}/gnome-shell/extensions/%{ext_uuid}/
 
 %changelog
+* Fri Dec 18 2026 JesusChapman <developer@jesuschapman.me> - 0.2.0-1
+- Redesign authface-gui following GNOME HIG and libadwaita guidelines (AdwApplicationWindow, AdwPreferencesPage, AdwAlertDialog, AdwAboutDialog with Credits)
+- Add animated GNOME Tour-style onboarding welcome carousel (AdwCarousel) on first run and in the main menu
+- Add multi-face profile storage (v2 format, backward-compatible with v1) with editable aliases, permanent revocation, per-profile improvement, and non-sensitive UI metadata mirror (/var/lib/face-auth-meta)
+- Add configurable max_faces (default 5) and max_attempts (default 5)
+- Add localized terminal feedback for sudo with animated 3-dot indicator and /etc/locale.conf fallback (en, es, pt, zh, ru, fr)
+- Rewrite GNOME Shell lock-screen extension (authface-scan-indicator@jesuschapman.dev) with 60 FPS Cairo Face ID-style animations (breathing brackets, eye blink, retry/fail head-shake + red flash, checkmark morph) and 6-language support for GNOME Shell 45-51
+- Rename application ID and assets to dev.jesuschapman.authface and GUI binary/crate to authface-gui
+- Add GNOME Adwaita 2.5D full-color and symbolic SVG app icons plus presentation banner
+
 * Fri Dec 18 2026 JesusChapman <developer@jesuschapman.me> - 0.1.0-1
 - Initial Fedora/Copr RPM packaging (authface, authface-gui, gnome-shell-extension-authface-scan-indicator)
 - Rename GTK GUI subpackage from authface-gtk to authface-gui (with Provides/Obsoletes)

@@ -170,7 +170,7 @@ mod tests {
 
     #[test]
     fn invoking_prefers_the_sudo_caller_over_root() {
-        // Guards the bug this fixes: `sudo face-auth-gtk` runs as root, so
+        // Guards the bug this fixes: `sudo authface-gui` runs as root, so
         // using the process UID enrolled root while PAM authenticated the
         // desktop user. Both halves "worked"; neither helped.
         let me = current().expect("current user");

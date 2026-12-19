@@ -6,7 +6,7 @@ pub fn verify_embedding(
     store: &EmbeddingStore,
     threshold: f32,
 ) -> anyhow::Result<bool> {
-    if store.embeddings.is_empty() {
+    if store.is_empty() {
         return Err(FaceAuthError::NoEmbeddings.into());
     }
 
@@ -24,7 +24,7 @@ pub fn verify_embedding(
 
     let mut max_similarity = f32::NEG_INFINITY;
 
-    for stored in &store.embeddings {
+    for stored in store.all_embeddings() {
         anyhow::ensure!(
             stored.len() == probe.len(),
             "embedding length mismatch: stored {} vs probe {}",
@@ -68,7 +68,7 @@ mod tests {
     use super::*;
 
     fn store_of(vecs: Vec<Vec<f32>>) -> EmbeddingStore {
-        EmbeddingStore { embeddings: vecs }
+        EmbeddingStore::from_embeddings(vecs)
     }
 
     #[test]

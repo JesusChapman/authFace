@@ -5,12 +5,22 @@
 #
 set -euo pipefail
 
-UUID="authface-scan-indicator@samvivan.local"
+UUID="authface-scan-indicator@jesuschapman.dev"
+LEGACY_UUID="authface-scan-indicator@samvivan.local"
 SRC="$(cd "$(dirname "$0")" && pwd)"
 EXT_DIR="${XDG_DATA_HOME:-$HOME/.local}/share/gnome-shell/extensions"
 DEST="$EXT_DIR/$UUID"
 
 mkdir -p "$EXT_DIR"
+
+# Remove legacy extension UUID if present to avoid duplicates.
+if [ -d "$EXT_DIR/$LEGACY_UUID" ]; then
+    if command -v gnome-extensions >/dev/null 2>&1 && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+        gnome-extensions disable "$LEGACY_UUID" 2>/dev/null || true
+    fi
+    rm -rf "$EXT_DIR/$LEGACY_UUID"
+fi
+
 rm -rf "$DEST"
 mkdir -p "$DEST"
 cp "$SRC/extension.js" "$SRC/metadata.json" "$DEST/"
@@ -33,7 +43,7 @@ Done. To apply:
   - Restart GNOME Shell:  Alt+F2  →  r  (X11), or log out/in (Wayland)
 
 Prerequisites:
-  - GNOME Shell 45+ (Fedora 39+, Bazzite, Bluefin, Silverblue, Kinoite)
+  - GNOME Shell 45–51 (Fedora Workstation, Silverblue, Bazzite, Bluefin, etc.)
   - A running user session (the lock screen runs inside YOUR session —
     this does NOT show on the GDM login/greeter screen).
 NOTES

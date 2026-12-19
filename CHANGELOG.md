@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.2.0] - 2026-12-18
+
+### Added
+- **GNOME HIG / libadwaita GUI redesign (`authface-gui`, App ID `dev.jesuschapman.authface`):**
+  - Migrated to `AdwApplicationWindow`, `AdwToolbarView`, `AdwHeaderBar` (`AdwWindowTitle` + primary menu), `AdwPreferencesPage`, `AdwToastOverlay`, `AdwAlertDialog`, and `AdwAboutDialog` with Credits and direct email action (`developer@jesuschapman.me`).
+  - Added an animated GNOME Tour–style onboarding dialog (`AdwCarousel` + `AdwCarouselIndicatorDots` + custom 60 FPS Cairo illustrations) shown automatically on first run when no faces are enrolled, and accessible anytime from the main menu.
+  - Added full multi-face management directly in the GUI: view enrolled count (`N of 5`), enroll named faces with editable default aliases (`Face 1`, `Face 2`, …), rename, improve individual faces, and permanently revoke faces.
+- **Named multi-face storage & CLI (`face-enroll`):**
+  - Introduced backward-compatible binary storage format v2 supporting named profiles with timestamps and monotonic IDs (existing v1 templates auto-migrate seamlessly as `Face 1`).
+  - Added a root-owned non-sensitive metadata mirror (`/var/lib/face-auth-meta/<user>.toml`, `0644`, no biometric vectors) so the unprivileged GUI lists faces without prompting for administrator credentials on startup.
+  - Added `max_faces` configuration option (default `5`, range `1–20`; UVC IR cameras enforce no hardware slot limit).
+  - Extended `face-enroll` with `--alias`, `--id`, `--rename`, `--delete`, `--list`, `--replace`, and `--sync-metadata`.
+- **Localized terminal feedback for `sudo`:**
+  - Added built-in localization (`en` default, plus `es`, `pt`, `zh`, `ru`, `fr`) with `/etc/locale.conf` fallback for stripped `sudo`/`pam_exec` environments.
+  - Added a 3-dot left-to-right animated status indicator on interactive TTYs (silent on non-TTY PAM callers like GDM) and configurable `max_attempts` (default `5`).
+  - Skips model loading immediately when an account has no enrolled templates.
+- **Face ID–inspired GNOME Shell 45–51 lock-screen extension (`authface-scan-indicator@jesuschapman.dev`):**
+  - Rewritten with native 60 FPS Cairo vector drawing (`St.DrawingArea`) featuring breathing corner brackets, organic eye blink, IR scan sweep, retry/fail damped horizontal head-shake with red flash, and seamless circle + checkmark morph on recognition.
+  - Localized in all 6 languages and honors `St.Settings.get().enable_animations`.
+- **Adwaita App Icons & Presentation Assets:**
+  - Created a 128×128 GNOME HIG 2.5D full-color SVG app icon (`data/dev.jesuschapman.authface.svg`), 16×16 symbolic variant (`data/dev.jesuschapman.authface-symbolic.svg`), localized `.desktop` entry, and repository banner (`data/banner.svg`).
+- **Automated Fedora Copr releases:**
+  - Added `.github/workflows/copr-release.yml` verifying signed Git release tags against `packaging/maintainer.asc`, validating `Version:` in `packaging/authface.spec`, and triggering Fedora Copr `make_srpm` builds automatically.
+
+### Changed
+- Renamed the GUI crate and binary from `face-auth-gtk` to `authface-gui` and migrated the application ID, desktop entry, icons, and Polkit policy to `dev.jesuschapman.authface`.
+- Rewrote `README.md` and added parallel Spanish documentation in `README.es.md` with live Fedora Copr and GitHub Actions badges.
+
+---
+
 ## [Unreleased]
 
 Merges the improvements from the `SamVivan1/authFace` fork and follows them

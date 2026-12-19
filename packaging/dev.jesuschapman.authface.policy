@@ -6,12 +6,12 @@
   <vendor>authFace</vendor>
   <vendor_url>https://github.com/JesusChapman/authFace</vendor_url>
 
-  <action id="com.github.pfalkingham.face-auth.enroll">
+  <action id="dev.jesuschapman.authface.enroll">
     <description>Enroll face authentication templates</description>
     <description xml:lang="es">Registrar plantillas de autenticación facial</description>
     <message>Authentication is required to enroll or update face recognition data.</message>
     <message xml:lang="es">Se requiere autenticación para registrar o actualizar los datos de reconocimiento facial.</message>
-    <icon_name>com.github.pfalkingham.face-auth-gtk</icon_name>
+    <icon_name>dev.jesuschapman.authface</icon_name>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>
@@ -21,12 +21,12 @@
     <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
   </action>
 
-  <action id="com.github.pfalkingham.face-auth.verify">
+  <action id="dev.jesuschapman.authface.verify">
     <description>Verify face authentication templates</description>
     <description xml:lang="es">Verificar plantillas de autenticación facial</description>
     <message>Authentication is required to test stored face recognition data.</message>
     <message xml:lang="es">Se requiere autenticación para probar los datos de reconocimiento facial guardados.</message>
-    <icon_name>com.github.pfalkingham.face-auth-gtk</icon_name>
+    <icon_name>dev.jesuschapman.authface</icon_name>
     <defaults>
       <allow_any>auth_admin</allow_any>
       <allow_inactive>auth_admin</allow_inactive>

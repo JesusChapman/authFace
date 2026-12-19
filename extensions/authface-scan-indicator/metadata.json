@@ -1,9 +1,9 @@
 {
-  "uuid": "authface-scan-indicator@samvivan.local",
+  "uuid": "authface-scan-indicator@jesuschapman.dev",
   "name": "authFace Scan Indicator",
-  "description": "Shows authFace face-scan status (scanning / recognised / not recognised) on the GNOME lock screen.",
+  "description": "Face ID-inspired animated scan indicator (scanning / retry / recognized / not recognized) on the GNOME lock screen.",
   "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
   "session-modes": ["user", "unlock-dialog"],
-  "url": "https://github.com/pfalkingham/authFace",
-  "version-name": "1.1.0"
+  "url": "https://github.com/JesusChapman/authFace",
+  "version-name": "2.0.0"
 }

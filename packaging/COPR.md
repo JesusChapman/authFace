@@ -13,12 +13,12 @@ Desde un único paquete fuente (SRPM) en Copr se compilan **3 paquetes `.rpm` se
    - Configuración `/etc/face-auth.toml` (`%config(noreplace)`)
    - Directorio `/var/lib/face-auth` (`0700 root:root`) + regla `tmpfiles.d`
    - Módulo SELinux `face_auth.pp`
-   - Políticas Polkit (`com.github.pfalkingham.face-auth.policy`)
+   - Políticas Polkit (`dev.jesuschapman.authface.policy`)
    - Script `/usr/libexec/authface-pam-setup` que activa automáticamente `sudo`, `gdm-password` (compatible con `/usr/lib/pam.d` de Fedora 45+) y `swaylock` al instalar, y limpia todo al desinstalar.
 2. **`authface-gui`** (`x86_64`, recomendado por `authface`, instalable/desinstalable por separado):
-   - Interfaz gráfica `/usr/bin/face-auth-gtk`, `.desktop` e icono SVG.
+   - Interfaz gráfica `/usr/bin/authface-gui`, `.desktop` (`dev.jesuschapman.authface`) e iconos SVG.
 3. **`gnome-shell-extension-authface-scan-indicator`** (`noarch`, recomendado cuando `gnome-shell` está instalado):
-   - Extensión del sistema en `/usr/share/gnome-shell/extensions/authface-scan-indicator@samvivan.local/` (compatible con GNOME Shell 45–51).
+   - Extensión del sistema en `/usr/share/gnome-shell/extensions/authface-scan-indicator@jesuschapman.dev/` (compatible con GNOME Shell 45–51).
 
 ---
 

@@ -230,20 +230,22 @@ impl FaceAuth {
     fn capture_embeddings(
         &mut self,
         cam: &mut Camera,
-        store: &mut EmbeddingStore,
         frames: usize,
         interval_ms: u64,
         progress: ProgressFn<'_>,
-    ) -> Result<()> {
-        let mut captured = 0usize;
+    ) -> Result<Vec<Vec<f32>>> {
+        let mut captured = Vec::with_capacity(frames);
         let mut attempts = 0usize;
         let max_attempts = frames.saturating_mul(3);
-        let before = store.embeddings.len();
         let mut last_reject: Option<FrameQuality> = None;
 
-        while captured < frames && attempts < max_attempts {
+        while captured.len() < frames && attempts < max_attempts {
             attempts += 1;
-            progress(EnrollProgress::Capturing { captured, wanted: frames, attempt: attempts });
+            progress(EnrollProgress::Capturing {
+                captured: captured.len(),
+                wanted: frames,
+                attempt: attempts,
+            });
 
             let frame = cam.capture_illuminated_frame(self.config.capture_timeout_ms())?;
 
@@ -266,18 +268,18 @@ impl FaceAuth {
 
             let input = crate::preprocess::preprocess_ir_frame(&frame)?;
             let embedding = self.encoder.encode(input.view())?;
-            store.add_embedding(embedding);
-            captured += 1;
-            progress(EnrollProgress::Captured { captured, wanted: frames });
+            captured.push(embedding);
+            progress(EnrollProgress::Captured {
+                captured: captured.len(),
+                wanted: frames,
+            });
 
-            if captured < frames {
+            if captured.len() < frames {
                 std::thread::sleep(Duration::from_millis(interval_ms));
             }
         }
 
-        // Check what *this* run produced. Testing the whole store would let an
-        // append silently succeed having captured nothing.
-        if store.embeddings.len() == before {
+        if captured.is_empty() {
             match last_reject {
                 Some(q) => anyhow::bail!(
                     "no usable frame in {} attempts: {}\n\
@@ -294,10 +296,68 @@ impl FaceAuth {
             }
         }
 
+        Ok(captured)
+    }
+
+    fn persist_store(&self, user: &str, store: &EmbeddingStore) -> Result<()> {
+        let dir = self.config.embeddings_dir();
+        store.save(user, &dir)?;
+        if dir == std::path::Path::new(crate::config::DEFAULT_EMBEDDINGS_DIR) {
+            if let Err(e) =
+                store.save_metadata(user, std::path::Path::new(crate::storage::DEFAULT_METADATA_DIR))
+            {
+                tracing::warn!("could not update face metadata mirror: {e}");
+            }
+        }
         Ok(())
     }
 
-    /// Replace the user's enrolled embeddings.
+    fn load_store_or_empty(&self, user: &str) -> Result<EmbeddingStore> {
+        match EmbeddingStore::load(user, &self.config.embeddings_dir()) {
+            Ok(s) => Ok(s),
+            Err(e)
+                if matches!(
+                    e.downcast_ref::<FaceAuthError>(),
+                    Some(FaceAuthError::NoEmbeddings)
+                ) =>
+            {
+                Ok(EmbeddingStore::default())
+            }
+            Err(e) => Err(e.context("existing embeddings unreadable")),
+        }
+    }
+
+    /// Enroll a new named face profile for `user`, enforcing `max_faces`.
+    /// Returns `(profile_id, resolved_alias, captured_count)`.
+    pub fn enroll_profile(
+        &mut self,
+        user: &str,
+        alias: Option<&str>,
+        frames: usize,
+        interval_ms: u64,
+        progress: ProgressFn<'_>,
+    ) -> Result<(u32, String, usize)> {
+        let mut store = self.load_store_or_empty(user)?;
+        let max_faces = self.config.max_faces() as usize;
+        if store.profile_count() >= max_faces {
+            anyhow::bail!("maximum number of enrolled faces ({max_faces}) reached");
+        }
+
+        let next_id = store.next_profile_id();
+        let resolved_alias = match alias {
+            Some(a) => crate::storage::validate_alias(a)?,
+            None => crate::i18n::Locale::detect().default_face_alias(next_id),
+        };
+
+        let mut cam = Camera::open(&self.config.device())?;
+        let captured = self.capture_embeddings(&mut cam, frames, interval_ms, progress)?;
+        let count = captured.len();
+        let id = store.add_profile(&resolved_alias, captured, max_faces)?;
+        self.persist_store(user, &store)?;
+        Ok((id, resolved_alias, count))
+    }
+
+    /// Replace all enrolled face profiles for `user` with a single fresh capture.
     pub fn enroll(
         &mut self,
         user: &str,
@@ -305,17 +365,70 @@ impl FaceAuth {
         interval_ms: u64,
         progress: ProgressFn<'_>,
     ) -> Result<usize> {
-        let mut store = EmbeddingStore::default();
-        let mut cam = Camera::open(&self.config.device())?;
-        self.capture_embeddings(&mut cam, &mut store, frames, interval_ms, progress)?;
-
-        let saved = store.embeddings.len();
-        store.save(user, &self.config.embeddings_dir())?;
-        Ok(saved)
+        let (_, _, count) = self.replace_all(user, None, frames, interval_ms, progress)?;
+        Ok(count)
     }
 
-    /// Append to the user's enrolled embeddings, improving coverage across
-    /// lighting and angles.
+    /// Replace all enrolled face profiles for `user` with one named profile.
+    pub fn replace_all(
+        &mut self,
+        user: &str,
+        alias: Option<&str>,
+        frames: usize,
+        interval_ms: u64,
+        progress: ProgressFn<'_>,
+    ) -> Result<(u32, String, usize)> {
+        let resolved_alias = match alias {
+            Some(a) => crate::storage::validate_alias(a)?,
+            None => crate::i18n::Locale::detect().default_face_alias(1),
+        };
+        let mut store = EmbeddingStore::default();
+        let mut cam = Camera::open(&self.config.device())?;
+        let captured = self.capture_embeddings(&mut cam, frames, interval_ms, progress)?;
+        let count = captured.len();
+        let id = store.add_profile(&resolved_alias, captured, self.config.max_faces() as usize)?;
+        self.persist_store(user, &store)?;
+        Ok((id, resolved_alias, count))
+    }
+
+    /// Append new captures to a specific enrolled face profile (or the most
+    /// recent profile when `id` is `None`), improving coverage across lighting
+    /// and angles.
+    pub fn improve_profile(
+        &mut self,
+        user: &str,
+        id: Option<u32>,
+        frames: usize,
+        interval_ms: u64,
+        progress: ProgressFn<'_>,
+    ) -> Result<(u32, usize, usize)> {
+        let mut store = self.load_store_or_empty(user)?;
+        let target_id = match id {
+            Some(id) => {
+                if !store.profiles.iter().any(|p| p.id == id) {
+                    anyhow::bail!("face profile #{id} not found");
+                }
+                id
+            }
+            None => match store.profiles.last() {
+                Some(p) => p.id,
+                None => {
+                    let (new_id, _, count) =
+                        self.enroll_profile(user, None, frames, interval_ms, progress)?;
+                    return Ok((new_id, count, count));
+                }
+            },
+        };
+
+        let mut cam = Camera::open(&self.config.device())?;
+        let captured = self.capture_embeddings(&mut cam, frames, interval_ms, progress)?;
+        let added = captured.len();
+        let profile_total = store.append_to_profile(target_id, captured)?;
+        self.persist_store(user, &store)?;
+        Ok((target_id, added, profile_total))
+    }
+
+    /// Backward-compatible wrapper around [`FaceAuth::improve_profile`].
     pub fn enroll_append(
         &mut self,
         user: &str,
@@ -323,25 +436,64 @@ impl FaceAuth {
         interval_ms: u64,
         progress: ProgressFn<'_>,
     ) -> Result<(usize, usize)> {
-        let mut store = match EmbeddingStore::load(user, &self.config.embeddings_dir()) {
-            Ok(s) => s,
-            // Only "nothing enrolled yet" starts from empty. Any other error
-            // (corrupt or unreadable file) must not silently discard what is
-            // already there — saving would overwrite it.
-            Err(e) if matches!(e.downcast_ref::<FaceAuthError>(), Some(FaceAuthError::NoEmbeddings)) => {
-                EmbeddingStore::default()
-            }
-            Err(e) => return Err(e.context("refusing to append: existing embeddings unreadable")),
-        };
-
-        let existing = store.embeddings.len();
-        let mut cam = Camera::open(&self.config.device())?;
-        self.capture_embeddings(&mut cam, &mut store, frames, interval_ms, progress)?;
-
-        let total = store.embeddings.len();
-        store.save(user, &self.config.embeddings_dir())?;
-        Ok((total - existing, total))
+        let (_, added, total) = self.improve_profile(user, None, frames, interval_ms, progress)?;
+        Ok((added, total))
     }
+}
+
+/// Permanently revoke and remove one enrolled face profile without loading
+/// ONNX models.
+pub fn delete_profile(
+    user: &str,
+    id: u32,
+    embeddings_dir: &std::path::Path,
+) -> Result<crate::storage::FaceProfile> {
+    let mut store = EmbeddingStore::load(user, embeddings_dir)?;
+    let removed = store.remove_profile(id)?;
+    store.save(user, embeddings_dir)?;
+    if embeddings_dir == std::path::Path::new(crate::config::DEFAULT_EMBEDDINGS_DIR) {
+        let _ = store.save_metadata(user, std::path::Path::new(crate::storage::DEFAULT_METADATA_DIR));
+    }
+    Ok(removed)
+}
+
+/// Rename an enrolled face profile without loading ONNX models.
+pub fn rename_profile(
+    user: &str,
+    id: u32,
+    new_alias: &str,
+    embeddings_dir: &std::path::Path,
+) -> Result<()> {
+    let mut store = EmbeddingStore::load(user, embeddings_dir)?;
+    store.rename_profile(id, new_alias)?;
+    store.save(user, embeddings_dir)?;
+    if embeddings_dir == std::path::Path::new(crate::config::DEFAULT_EMBEDDINGS_DIR) {
+        let _ = store.save_metadata(user, std::path::Path::new(crate::storage::DEFAULT_METADATA_DIR));
+    }
+    Ok(())
+}
+
+/// Sync the non-sensitive metadata mirror for `user` from the root-owned store.
+pub fn sync_user_metadata(
+    user: &str,
+    embeddings_dir: &std::path::Path,
+    metadata_dir: &std::path::Path,
+) -> Result<usize> {
+    let store = match EmbeddingStore::load(user, embeddings_dir) {
+        Ok(s) => s,
+        Err(e)
+            if matches!(
+                e.downcast_ref::<FaceAuthError>(),
+                Some(FaceAuthError::NoEmbeddings)
+            ) =>
+        {
+            EmbeddingStore::default()
+        }
+        Err(e) => return Err(e),
+    };
+    let count = store.profile_count();
+    store.save_metadata(user, metadata_dir)?;
+    Ok(count)
 }
 
 #[cfg(test)]

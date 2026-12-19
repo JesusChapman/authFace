@@ -183,6 +183,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "authface-gui"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "cairo-rs",
+ "dirs",
+ "face-auth-core",
+ "glib",
+ "gtk4",
+ "libadwaita",
+ "toml 0.8.23",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -718,7 +733,7 @@ dependencies = [
 
 [[package]]
 name = "face-auth"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "face-auth-core",
@@ -729,7 +744,7 @@ dependencies = [
 
 [[package]]
 name = "face-auth-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "byteorder",
@@ -748,23 +763,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "face-auth-gtk"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "async-channel",
- "cairo-rs",
- "dirs",
- "face-auth-core",
- "glib",
- "gtk4",
- "libadwaita",
- "toml 0.8.23",
-]
-
-[[package]]
 name = "face-enroll"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",

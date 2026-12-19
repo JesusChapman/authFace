@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420">
+  <defs>
+    <!-- Deep Adwaita dark slate to GNOME Blue gradient -->
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#171923"/>
+      <stop offset="52%" stop-color="#1b2a44"/>
+      <stop offset="100%" stop-color="#1a4e8c"/>
+    </linearGradient>
+
+    <!-- Soft ambient radial glow behind the icon -->
+    <radialGradient id="icon-glow" cx="22%" cy="50%" r="34%">
+      <stop offset="0%" stop-color="#3584e4" stop-opacity="0.45"/>
+      <stop offset="55%" stop-color="#57e389" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#171923" stop-opacity="0.0"/>
+    </radialGradient>
+
+    <!-- Subtle right accent glow -->
+    <radialGradient id="right-glow" cx="88%" cy="18%" r="36%">
+      <stop offset="0%" stop-color="#57e389" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#171923" stop-opacity="0.0"/>
+    </radialGradient>
+
+    <!-- 2.5D Icon gradients (matching dev.jesuschapman.authface.svg) -->
+    <linearGradient id="base-lip" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#134686"/>
+      <stop offset="10%" stop-color="#1a5fb4"/>
+      <stop offset="50%" stop-color="#1c71d8"/>
+      <stop offset="90%" stop-color="#1a5fb4"/>
+      <stop offset="100%" stop-color="#134686"/>
+    </linearGradient>
+
+    <linearGradient id="tile-top" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3584e4"/>
+      <stop offset="100%" stop-color="#1c71d8"/>
+    </linearGradient>
+
+    <linearGradient id="inner-glass" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1a5fb4" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#241f31" stop-opacity="0.24"/>
+    </linearGradient>
+
+    <linearGradient id="scan-sweep" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#8ff0a4" stop-opacity="0.0"/>
+      <stop offset="100%" stop-color="#57e389" stop-opacity="0.34"/>
+    </linearGradient>
+
+    <linearGradient id="top-sheen" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.26"/>
+      <stop offset="18%" stop-color="#ffffff" stop-opacity="0.0"/>
+    </linearGradient>
+
+    <!-- Subtle decorative IR dot grid -->
+    <pattern id="ir-grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="16" cy="16" r="1.2" fill="#99c1f1" opacity="0.16"/>
+    </pattern>
+
+    <clipPath id="banner-clip">
+      <rect x="0" y="0" width="1280" height="420" rx="28"/>
+    </clipPath>
+
+    <clipPath id="icon-inner-clip">
+      <rect x="22" y="22" width="84" height="80" rx="14"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#banner-clip)">
+    <!-- Background layers -->
+    <rect x="0" y="0" width="1280" height="420" fill="url(#bg)"/>
+    <rect x="0" y="0" width="1280" height="420" fill="url(#ir-grid)"/>
+    <rect x="0" y="0" width="1280" height="420" fill="url(#icon-glow)"/>
+    <rect x="0" y="0" width="1280" height="420" fill="url(#right-glow)"/>
+
+    <!-- Concentric biometric radar rings around the hero icon -->
+    <g fill="none" stroke="#99c1f1" stroke-opacity="0.14" stroke-width="1.5">
+      <circle cx="256" cy="210" r="136"/>
+      <circle cx="256" cy="210" r="172" stroke-dasharray="6 10"/>
+      <circle cx="256" cy="210" r="210" stroke-opacity="0.08"/>
+    </g>
+
+    <!-- Decorative horizontal subtle IR horizon accent -->
+    <line x1="0" y1="210" x2="1280" y2="210" stroke="#57e389" stroke-opacity="0.09" stroke-width="1.5"/>
+
+    <!-- Hero 2.5D Adwaita Face ID Icon (centered at x=256, y=210, scale 1.72) -->
+    <g transform="translate(146, 100) scale(1.72)">
+      <!-- Soft grounded shadow -->
+      <rect x="14" y="23" width="100" height="98" rx="22" fill="#000000" opacity="0.28"/>
+      <!-- Bottom 3D lip -->
+      <rect x="12" y="18" width="104" height="100" rx="22" fill="url(#base-lip)"/>
+      <!-- Main top surface -->
+      <rect x="12" y="12" width="104" height="100" rx="22" fill="url(#tile-top)"/>
+      <!-- Recessed sensor glass -->
+      <rect x="22" y="22" width="84" height="80" rx="14" fill="url(#inner-glass)"/>
+      <!-- IR scan sweep -->
+      <g clip-path="url(#icon-inner-clip)">
+        <rect x="22" y="42" width="84" height="24" fill="url(#scan-sweep)"/>
+        <rect x="22" y="64" width="84" height="3" fill="#8ff0a4" opacity="0.86"/>
+      </g>
+      <!-- Top sheen -->
+      <rect x="12" y="12" width="104" height="100" rx="22" fill="url(#top-sheen)"/>
+      <!-- Downward glyph shadow -->
+      <g fill="none" stroke="#1a5fb4" stroke-opacity="0.55" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" transform="translate(0, 2.5)">
+        <path d="M 32 44 L 32 36 Q 32 30 38 30 L 46 30"/>
+        <path d="M 82 30 L 90 30 Q 96 30 96 36 L 96 44"/>
+        <path d="M 32 80 L 32 88 Q 32 94 38 94 L 46 94"/>
+        <path d="M 82 94 L 90 94 Q 96 94 96 88 L 96 80"/>
+        <line x1="50" y1="48" x2="50" y2="56"/>
+        <line x1="78" y1="48" x2="78" y2="56"/>
+        <path d="M 64 48 L 64 63 Q 64 66 60 66"/>
+        <path d="M 50 76 Q 64 87 78 76"/>
+      </g>
+      <!-- Foreground Face ID glyph -->
+      <g fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M 32 44 L 32 36 Q 32 30 38 30 L 46 30"/>
+        <path d="M 82 30 L 90 30 Q 96 30 96 36 L 96 44"/>
+        <path d="M 32 80 L 32 88 Q 32 94 38 94 L 46 94"/>
+        <path d="M 82 94 L 90 94 Q 96 94 96 88 L 96 80"/>
+        <line x1="50" y1="48" x2="50" y2="56"/>
+        <line x1="78" y1="48" x2="78" y2="56"/>
+        <path d="M 64 48 L 64 63 Q 64 66 60 66"/>
+        <path d="M 50 76 Q 64 87 78 76"/>
+      </g>
+    </g>
+
+    <!-- Right-side typography & Adwaita pill badges -->
+    <g transform="translate(456, 0)">
+      <!-- Eyebrow tag -->
+      <rect x="0" y="96" width="144" height="30" rx="15" fill="#57e389" fill-opacity="0.16" stroke="#57e389" stroke-opacity="0.45" stroke-width="1"/>
+      <circle cx="18" cy="111" r="4.5" fill="#57e389"/>
+      <text x="32" y="116" font-family="Cantarell, Inter, Adwaita Sans, DejaVu Sans, sans-serif" font-size="14" font-weight="700" fill="#8ff0a4" letter-spacing="0.5">RELEASE 0.2.0</text>
+
+      <!-- Main Title -->
+      <text x="0" y="196" font-family="Cantarell, Inter, Adwaita Sans, DejaVu Sans, sans-serif" font-size="78" font-weight="800" fill="#ffffff" letter-spacing="-1.5">authFace</text>
+
+      <!-- Subtitle -->
+      <text x="2" y="244" font-family="Cantarell, Inter, Adwaita Sans, DejaVu Sans, sans-serif" font-size="25" font-weight="500" fill="#c7dcf7">Infrared Face Unlock for Linux · GNOME &amp; sudo</text>
+
+      <!-- Feature Pill Chips -->
+      <g transform="translate(0, 276)">
+        <!-- Chip 1 -->
+        <rect x="0" y="0" width="156" height="38" rx="19" fill="#ffffff" fill-opacity="0.09" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1"/>
+        <text x="78" y="24" text-anchor="middle" font-family="Cantarell, Inter, Adwaita Sans, DejaVu Sans, sans-serif" font-size="15" font-weight="600" fill="#f6f5f4">Fedora Copr</text>
+
+        <!-- Chip 2 -->
+        <rect x="170" y="0" width="166" height="38" rx="19" fill="#ffffff" fill-opacity="0.09" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1"/>
+        <text x="253" y="24" text-anchor="middle" font-family="Cantarell, Inter, Adwaita Sans, DejaVu Sans, sans-serif" font-size="15" font-weight="600" fill="#f6f5f4">GNOME 45–51</text>
+
+        <!-- Chip 3 -->
+        <rect x="350" y="0" width="168" height="38" rx="19" fill="#ffffff" fill-opacity="0.09" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1"/>
+        <text x="434" y="24" text-anchor="middle" font-family="Cantarell, Inter, Adwaita Sans, DejaVu Sans, sans-serif" font-size="15" font-weight="600" fill="#f6f5f4">GTK4 · Adwaita</text>
+
+        <!-- Chip 4 -->
+        <rect x="532" y="0" width="174" height="38" rx="19" fill="#ffffff" fill-opacity="0.09" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1"/>
+        <text x="619" y="24" text-anchor="middle" font-family="Cantarell, Inter, Adwaita Sans, DejaVu Sans, sans-serif" font-size="15" font-weight="600" fill="#f6f5f4">6 Languages</text>
+      </g>
+
+      <!-- Subtle author footer -->
+      <text x="2" y="356" font-family="Cantarell, Inter, Adwaita Sans, DejaVu Sans, sans-serif" font-size="15" font-weight="500" fill="#99c1f1" opacity="0.80">dev.jesuschapman.authface  ·  JesusChapman</text>
+    </g>
+
+    <!-- Subtle inner border frame -->
+    <rect x="1" y="1" width="1278" height="418" rx="27" fill="none" stroke="#ffffff" stroke-opacity="0.12" stroke-width="2"/>
+  </g>
+</svg>

@@ -1,608 +1,250 @@
 # authFace — IR Camera Face Unlock for Linux
 
-By [Peter Falkingham](https://peterfalkingham.com)
+**English** | [Español](README.es.md)
 
 <p align="center">
-  <img src="data/com.github.pfalkingham.face-auth-gtk.svg" width="128" height="128" alt="authFace logo">
+  <img src="data/banner.svg" alt="authFace — Infrared Face Unlock for Linux" width="100%">
 </p>
 
-**Windows Hello–style biometric login for Linux.** IR camera facial authentication via PAM — works on **immutable distros** (Bazzite, Bluefin, Fedora Silverblue, Fedora Kinoite, etc.) with zero system packages, daemons, or layering.
+<p align="center">
+  <a href="https://copr.fedorainfracloud.org/coprs/jesuschapman/authface/package/authface/">
+    <img src="https://copr.fedorainfracloud.org/coprs/jesuschapman/authface/package/authface/status_image/last_build.png" alt="Fedora Copr build status">
+  </a>
+  <a href="https://github.com/JesusChapman/authFace/actions/workflows/copr-release.yml">
+    <img src="https://github.com/JesusChapman/authFace/actions/workflows/copr-release.yml/badge.svg" alt="Build & Publish to Fedora Copr">
+  </a>
+</p>
 
-> [!NOTE]
-> Includes improvements contributed via [SamVivan1/authFace](https://github.com/SamVivan1/authFace) — robust IR camera detection, distro-aware PAM configuration, and the GNOME Shell lock-screen scan indicator. See [Upstream Merges & Security Pass](#upstream-merges--security-pass).
+**Windows Hello–style infrared (IR) facial authentication for Linux.**  
+Built by **JesusChapman** (`developer@jesuschapman.me`) with first-class **Fedora RPM/Copr packaging**, a **native GNOME/libadwaita GUI**, **localized `sudo` terminal feedback**, and out-of-the-box **`sudo` & GNOME/GDM** integration.
 
-- **Face unlock for sudo, lock screen (GNOME/Sway), and `gdm-password`**
-- **~2 seconds** from camera poll to authenticated
-- **Static musl binary** — no dependencies, no runtime
-- **No daemon, no systemd units, no D-Bus**
-- **GUI settings panel** (optional GTK4 app) for camera selection and enrollment
-- **Immutable-first** — everything fits in `/usr/local` and `~/.local`, no `/usr` modifications needed
+> *Note: This project is an independent fork of [pfalkingham/authFace](https://github.com/pfalkingham/authFace) (MIT).*
 
-## Upstream Merges & Security Pass
-
-Improvements merged from [SamVivan1/authFace](https://github.com/SamVivan1/authFace):
-
-| Change | Before | Now |
-|--------|--------|-----|
-| **Multi-IR-camera support** | Returned the *first* IR-named device in `/sys/class/video4linux` | Collects all IR candidates and uses the first that **actually opens** as a GREY capture device |
-| **Distro-aware PAM** | Only Fedora (`pam_selinux_permit.so` insertion point) | Also handles Ubuntu/Debian `gdm-password` (`#%PAM-1.0`) |
-| **PAM `quiet` flag** | no `quiet` | `pam_exec.so quiet` suppresses `pam_exec` chatter |
-| **Detector model download** | Required `models/version-slim-320.onnx` to be present | `deploy.sh` fetches it (now pinned to a commit and SHA-256 verified) |
-| **Lock screen scan indicator** | None (silent scan) | `face-auth` writes a status file; a GNOME Shell extension renders scanning/ok/fail |
-
-Followed by a security pass over the whole tree — see [CHANGELOG.md](CHANGELOG.md)
-for the full list. The changes that affect how you use it:
-
-- **Enrolment needs root** (`sudo face-enroll`, or one click in the GUI via
-  `pkexec`). Face templates are authentication data; when the store was
-  world-writable, any local user could enrol a face for an account that had not
-  enrolled yet, then log in as it.
-- **The login prompt trusts only `/etc/face-auth.toml`.** Your own config can
-  make matching stricter, never looser. See [Configuration](#configuration).
-- **`face-auth` requires `PAM_USER`** rather than falling back to `USER`,
-  `LOGNAME` or `id -un`, and refuses remote (`PAM_RHOST`) sessions.
-
-Upgrading re-secures an existing template store in place, so **no re-enrolment
-is needed**.
+---
 
 ## Features
 
-- **Windows Hello–compatible IR camera support** — raw GREY format, no RGB camera needed
-- **Automatic password fallback** — if face auth fails, times out, or no camera, PAM falls through to password
-- **Static musl binary** (~20 MB, zero runtime dependencies) — copy to any Linux system
-- **No daemon, no systemd, no D-Bus** — just `pam_exec.so` triggered by PAM
-- **Configurable** via `/etc/face-auth.toml`, `~/.config/face-auth.toml`, or environment variables
-- **Built-in capture timeout** (5s default) — camera hang won't lock you out
-- **GTK4 settings GUI** — select IR camera, adjust threshold, preview live feed, enroll, improve matching, and test face recognition
-- **Works on immutable distros** — no `rpm-ostree layer`, no package installs, no `/usr` modification
+- **Fedora / Copr RPM packaging** split into 3 independent packages (`authface`, `authface-gui`, `gnome-shell-extension-authface-scan-indicator`) built offline via `.copr/Makefile`.
+- **Automated signed releases** — GitHub Actions verifies the release tag's GPG signature against [`packaging/maintainer.asc`](packaging/maintainer.asc), checks it matches `packaging/authface.spec`, and triggers a Copr build automatically.
+- **Out-of-the-box PAM integration** via `authface-pam-setup` for `sudo`, `gdm-password` (supporting Fedora 45+ stateless `/usr/lib/pam.d`), and `swaylock`, with clean rollback on uninstall.
+- **Localized `sudo` terminal feedback** — animated 3-dot indicator on TTYs in **English** (default), **Spanish**, **Portuguese**, **Chinese**, **Russian**, and **French**, with `/etc/locale.conf` fallback.
+- **Configurable `max_attempts`** (default `5`) alongside `scan_duration_ms` so failed recognition/capture attempts fall back cleanly to password auth.
+- **Robust IR camera detection** — detects 8-bit `GREY` sensors including V4L2 card names truncated to 31 bytes (e.g. `Integrated Camera: Integrated I`).
+- **GNOME Shell 45–51 scan indicator** — system-wide extension showing scanning / recognised / not recognised status on the lock screen.
+- **Polkit & SELinux included** — friendly prompts for `pkexec` actions and an `xdm_t` policy allowing GDM lock-screen camera capture.
+- **Optional GTK4/libadwaita GUI** (`authface-gui`, App ID `dev.jesuschapman.authface`) following GNOME HIG for live IR preview, managing named face profiles (up to `max_faces = 5`), camera selection, threshold tuning, and testing.
 
-## Quick Start
+---
+
+## Packages (Fedora Copr)
+
+A single Copr source package (`authface`) builds three separate RPM packages:
+
+| Package | Arch | Contents |
+|---------|------|----------|
+| **`authface`** | `x86_64` | `face-auth`, `face-enroll`, pinned SHA-256 ONNX models, `/etc/face-auth.toml`, `/var/lib/face-auth`, SELinux module, Polkit policy, `tmpfiles.d`, and `authface-pam-setup`. |
+| **`authface-gui`** | `x86_64` | Native GTK4/libadwaita settings app (`authface-gui`, `dev.jesuschapman.authface`), `.desktop` launcher, and Adwaita SVG icons. (`Provides`/`Obsoletes` `authface-gtk`.) |
+| **`gnome-shell-extension-authface-scan-indicator`** | `noarch` | System-wide lock-screen status indicator extension for GNOME Shell 45–51. |
+
+---
+
+## Installation
+
+### Fedora (Copr — recommended)
 
 ```bash
-# 1. Install core authentication (PAM, models, binaries)
-sudo ./deploy.sh
-
-# 2. Enroll your face (templates are root-owned, so this needs sudo)
-sudo face-enroll --user $USER
-
-# 3. Test sudo
-sudo -k && sudo true   # triggers IR camera → exit 0
-
-# 4. (Optional) Install the settings GUI
-sudo ./deploy-gui.sh
-
-# 5. Launch the GUI from app menu: "Face Authentication Settings"
-#    or run: face-auth-gtk
+sudo dnf copr enable jesuschapman/authface
+sudo dnf install authface
 ```
 
-## GUI — Face Authentication Settings
+On Fedora Workstation, `authface` recommends both `authface-gui` and `gnome-shell-extension-authface-scan-indicator` so everything works out of the box.
 
-A native GTK4/libadwaita settings panel for configuring and testing face unlock:
+- **Headless / core only (no GUI or GNOME extension):**
+  ```bash
+  sudo dnf install --setopt=install_weak_deps=False authface
+  ```
+- **Install the GUI separately later:**
+  ```bash
+  sudo dnf install authface-gui
+  ```
 
-| Feature | Description |
-|---------|-------------|
-| **Live IR preview** | Real-time camera feed with face-detection overlay |
-| **Camera picker** | Dropdown to select between IR cameras (pre-filtered to openable devices) |
-| **Threshold slider** | Adjust similarity threshold (0.1–0.95) — higher = stricter match |
-| **Enroll** | Captures 5 frames and stores face embeddings (replaces existing) |
-| **Improve Matching** | Captures 5 more frames and appends to existing embeddings |
-| **Test** | Captures a single frame and compares against enrolled embeddings |
-| **Automatic config save** | Camera and threshold changes persist to `~/.config/face-auth.toml` |
-
-The GUI is optional and deployed separately (no GTK dependencies bundled with the core auth binary).
-
-## Requirements
-
-### Hardware
-
-- **IR camera** exposing raw GREY format (Windows Hello compatible, e.g. Shinetech ASUS FHD webcam)
-- **Linux kernel** with `uvcvideo` (standard on all distros)
-
-> **Multiple IR cameras?** The fork's auto-detection finds *all* IR devices and picks the first one that opens. If you have more than one, set `device` explicitly in config to pin a specific one (see [Configuration](#configuration)).
-
-### Software (target system — where you deploy)
-
-- PAM with `pam_exec.so` (standard on all distros)
-- SELinux (Fedora/Bluefin/Silverblue) — deploy script installs policy automatically
-- `policycoreutils` for SELinux policy compilation (installed by default on Fedora)
-- For the GUI: GTK4 + libadwaita runtime libraries (system-installed, not bundled)
-
-### Software (build system — where you compile)
-
-You need a Rust toolchain. For the core auth (musl), add `x86_64-unknown-linux-musl` target.
-For the GUI (dynamic GTK), the host target is sufficient.
-
-## Building from Source
-
-### Core auth (static musl — no runtime deps)
+### Enrol your face and test
 
 ```bash
-# Install Rust if needed
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+sudo face-enroll --user "$USER"
+sudo -k && sudo true
+```
 
-# Add musl target
-rustup target add x86_64-unknown-linux-musl
+Or launch **Face Authentication** (`authface-gui`) from your application menu to preview the IR camera, manage up to 5 named faces (add, rename, improve, or permanently revoke), adjust the threshold, and test authentication.
 
-# Clone and build
-git clone https://github.com/pfalkingham/authFace.git
+### Building from source (legacy script)
+
+```bash
+git clone https://github.com/JesusChapman/authFace.git
 cd authFace
-cargo build --release --target x86_64-unknown-linux-musl -p face-auth -p face-enroll
-
-# Deploy
-sudo ./deploy.sh
-```
-
-### GUI (dynamic GTK — needs GTK4 + libadwaita devel packages)
-
-```bash
-# Install GTK development libraries
-sudo pacman -S --needed gtk4 libadwaita        # Arch / CachyOS
-sudo dnf install gtk4-devel libadwaita-devel   # Fedora
-sudo apt install libgtk-4-dev libadwaita-1-dev # Debian / Ubuntu
-
-# Build
-cargo build --release -p face-auth-gtk
-
-# Deploy
-sudo ./deploy-gui.sh
-```
-
-### Without installing a toolchain (container build)
-
-If `deploy.sh` finds no toolchain it prints this command for you to run. It
-does not run it for you: `deploy.sh` runs under `sudo`, and rootless podman
-driven through `sudo -u` often fails on a missing `XDG_RUNTIME_DIR`.
-
-```bash
-podman run --rm -v "$PWD":/src:Z -w /src docker.io/library/rust:alpine \
-  sh -c 'apk add --no-cache musl-dev && \
-         cargo build --release --target x86_64-unknown-linux-musl \
-           -p face-auth -p face-enroll'
-sudo ./deploy.sh
-```
-
-`rust:alpine` targets musl natively, so the result is the same static binary.
-Run the container as your own user (not under `sudo`) so the files in `target/`
-stay yours. This does not work for the GTK GUI, which links against the host's
-GTK4 and must be built on the host.
-
-### On immutable distros via distrobox
-
-```bash
-# Create a Fedora development container
-distrobox create --image registry.fedoraproject.org/fedora:latest --name authface-dev
-distrobox enter authface-dev
-
-# Inside the container, install build deps (once).
-# Note: Fedora does not package a musl std for Rust, so the musl build needs
-# rustup rather than the distro `rust` package.
-sudo dnf install -y gcc musl-gcc gtk4-devel libadwaita-devel
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y \
-  --target x86_64-unknown-linux-musl
-source "$HOME/.cargo/env"
-
-# Build
-cd ~/Projects/authFace
-cargo build --release --target x86_64-unknown-linux-musl -p face-auth -p face-enroll
-cargo build --release -p face-auth-gtk
-
-# Exit container, then deploy on host
-exit
+cargo build --release -p face-auth -p face-enroll -p authface-gui
 sudo ./deploy.sh
 sudo ./deploy-gui.sh
 ```
 
-The GUI binary links against GTK4 dynamically, so build it in an environment
-whose GTK version matches the host's — a distrobox sharing the host is fine, an
-unrelated container image may not be.
+> On RPM installs, binaries live in `/usr/bin` and models in `/usr/share/face-auth`. The spec passes `FACE_AUTH_BIN_DIR=/usr/bin` and `FACE_AUTH_SHARE_DIR=/usr/share/face-auth` at compile time; source builds without those variables default to `/usr/local`.
 
-> **`sudo ./deploy.sh` and `cargo`:** if you installed Rust with rustup, `cargo`
-> lives in `~/.cargo/bin`, which is not on root's `PATH`. The script looks there
-> for the invoking user and runs the build as that user rather than as root, so
-> `sudo ./deploy.sh` works and does not leave root-owned files in `target/`.
+---
 
-## Deployment
+## Terminal Feedback & Localization (`sudo`)
 
-### Core (PAM authentication)
+When `face-auth` runs interactively on a TTY (such as `sudo`), it displays a single-line status indicator with a three-dot left-to-right animation and no ANSI noise on non-TTY callers (such as GDM):
 
-```bash
-sudo ./deploy.sh
-```
+- **Scanning:** `Look at the camera to authenticate .  `
+- **Retry on error / mismatch:** `Face not recognized, please try again .. `
+- **Success:** `Face recognized`
+- **Final failure (falls back to password):** `Error: Could not recognize face`
 
-| Step | What | Details |
-|------|------|---------|
-| Build | Compiles if `cargo` is available | Falls back to pre-built binaries in `target/` |
-| Binaries | Installs to `/usr/local/bin` | `face-auth` + `face-enroll` |
-| Detection model | Downloads `version-slim-320.onnx` if missing | From Ultra-Light-Fast-Generic-Face-Detector-1MB upstream |
-| Recog. model | Downloads from InsightFace | `w600k_mbf.onnx` (~13 MB) to `/usr/local/share/face-auth/` |
-| Config | Installs default config | `/etc/face-auth.toml` |
-| PAM | Patches PAM service files | Adds `sufficient` `pam_exec.so quiet` to `sudo`, `gdm-password`, `swaylock` |
-| SELinux | Compiles and loads policy | Allows `xdm_t` to mmap camera for lock-screen auth |
-| Storage | Creates embeddings directory | `/var/lib/face-auth/<user>/` with sticky bit |
+Supported locales: **`en`** (default), **`es`**, **`pt`**, **`zh`**, **`ru`**, **`fr`**.
 
-GDM lock-screen patching is **distro-aware**:
-- **Fedora/Bluefin/Silverblue** — inserts after `pam_selinux_permit.so`
-- **Ubuntu/Debian** — inserts after `#%PAM-1.0`
+Locale lookup order: `LC_ALL` → `LC_MESSAGES` → `LANG` → `LANGUAGE` → `/etc/locale.conf` → `en`. Reading `/etc/locale.conf` ensures the correct language is still used when `sudo` / `pam_exec` strips `LANG`.
 
-Each PAM file is backed up with a `.face-auth.bak` suffix.
+If an account has no enrolled face templates yet, `face-auth` skips model loading and falls back to the password prompt immediately without displaying misleading messages.
 
-### GUI (optional settings panel)
+---
+
+## Automatic Keyring Unlock on Cold Login (Fedora 45+ / `oo7`)
+
+Because biometric authenticators never receive your plaintext password, logging in after a reboot with face unlock cannot pass a password to `pam_oo7` or `pam_gnome_keyring` (screen lock/unlock is unaffected because the keyring is already unlocked).
+
+On Fedora 45+ (`oo7-daemon` + `systemd` 258+ with TPM2), `oo7-daemon.service` already imports the `oo7.keyring-encryption-password` credential. If your machine has a TPM2 chip (`systemd-analyze has-tpm2`), you can opt in to automatic unlock:
 
 ```bash
-sudo ./deploy-gui.sh
+mkdir -m 700 -p ~/.config/credstore.encrypted
+systemd-ask-password -n | systemd-creds encrypt --user --name=oo7.keyring-encryption-password - ~/.config/credstore.encrypted/oo7.keyring-encryption-password
+systemctl --user restart oo7-daemon.service
 ```
 
-Automatically detects whether `/usr` is writable:
-- **Mutable systems**: installs to `/usr/local/bin`, `/usr/share/applications/`, `/usr/share/icons/`
-- **Immutable systems**: installs to `~/.local/bin`, `~/.local/share/applications/`, `~/.local/share/icons/`
+> **Security trade-off:** as documented by `oo7`, any process able to read that file with TPM/host-key access (such as `root`) can decrypt it. If you change your login/keyring password later, regenerate the credential. Remove the file to disable it.
 
-Launch from the application menu: **Face Authentication Settings**, or run `face-auth-gtk`.
-
-### Uninstall
-
-```bash
-# Remove everything (core + GUI + models + config)
-sudo ./uninstall.sh
-
-# Remove only the optional GUI
-sudo ./uninstall.sh --gui
-
-# Remove everything including face embeddings
-sudo ./uninstall.sh --purge
-```
-
-Restores PAM backups, removes binaries, models, config, SELinux policy, desktop entries, and icons.
+---
 
 ## Configuration
 
-The authentication path and the unprivileged tools trust different things.
+- **System policy:** `/etc/face-auth.toml` (root-owned, trusted by PAM).
+- **User overlay:** `~/.config/face-auth.toml` (can only make matching **stricter**, never weaker; `model_path`, `detector_model_path`, and `embeddings_dir` are ignored during PAM auth).
 
-**During PAM authentication** (`face-auth`, i.e. sudo / lock screen / login):
+| Option | Default | Range | Notes |
+|--------|---------|-------|-------|
+| `device` | auto-detect | `/dev/videoN` | Auto-detects 8-bit `GREY` IR cameras, including 31-byte V4L2-truncated names. |
+| `threshold` | `0.6` | `0.3 – 1.0` | Cosine similarity floor (higher = stricter). User overlay may only raise it. |
+| `detector_threshold` | `0.5` | `0.05 – 1.0` | Face detector confidence floor. User overlay may only raise it. |
+| `capture_timeout_ms` | `5000` | `100 – 30000` | Per-frame V4L2 `poll()` timeout. |
+| `scan_duration_ms` | `5000` | `500 – 30000` | Maximum scan window duration. |
+| `scan_interval_ms` | `0` | `0 – 5000` | Extra sleep between attempts (`0` is recommended). |
+| `max_attempts` | `5` | `1 – 20` | Failed recognition or capture attempts before falling back to password. User overlay may only lower it. |
+| `max_faces` | `5` | `1 – 20` | Maximum named face profiles per user (UVC IR cameras impose no hardware slot limit). |
+| `model_path` | `/usr/share/face-auth/w600k_mbf.onnx` | absolute path | System config only. |
+| `detector_model_path` | `/usr/share/face-auth/version-slim-320.onnx` | absolute path | System config only. |
+| `embeddings_dir` | `/var/lib/face-auth` | absolute path | Root-owned `0700` directory; system config only. |
 
-| Source | Effect |
-|--------|--------|
-| `/etc/face-auth.toml` (root-owned) | Authoritative for everything |
-| `~/.config/face-auth.toml` | May only make authentication **stricter** — see below |
-| `FACE_AUTH_*` environment | **Ignored entirely** |
+---
 
-**For `face-enroll` and the settings GUI**, the usual layering applies:
-environment variables, then `~/.config/face-auth.toml`, then `/etc/face-auth.toml`.
+## PAM & SELinux Management
 
-### What a user may override at the login prompt
-
-A user's own config is read (resolved via `getent passwd`, so it is *their* home
-and not whoever happened to invoke the PAM stack), but it is applied as a
-narrowing overlay:
-
-| Key | At the login prompt |
-|-----|--------------------|
-| `threshold`, `detector_threshold` | Honoured only if **>= the system value**. A lower number is ignored. |
-| `device` | Honoured only if the path is a real IR capture device on this machine (IR-looking sysfs name, opens as GREY). |
-| `scan_duration_ms`, `scan_interval_ms`, `capture_timeout_ms` | Honoured within built-in bounds. |
-| `model_path`, `detector_model_path`, `embeddings_dir` | **Ignored** — system policy only. |
-
-This is what stops code running as you — which does not know your password —
-from writing a permissive `~/.config/face-auth.toml` and turning your next
-`sudo` into a root shell. To *loosen* matching, edit `/etc/face-auth.toml` as
-root; the GUI's slider starts at the system value for the same reason.
-
-Example `/etc/face-auth.toml`:
-```toml
-device = "/dev/video2"   # usually best left unset; see below
-threshold = 0.6
-model_path = "/usr/local/share/face-auth/w600k_mbf.onnx"
-embeddings_dir = "/var/lib/face-auth"
-capture_timeout_ms = 5000
-```
-
-Environment variable names follow the field names, so the capture timeout is
-`FACE_AUTH_CAPTURE_TIMEOUT_MS` (not `FACE_AUTH_CAPTURE_TIMEOUT`).
-
-> **Leave `device` unset unless you must pin it.** UVC cameras normally expose
-> a metadata node right beside the capture node under the same name — on the
-> reference ASUS FHD webcam, `/dev/video2` captures and `/dev/video3` does not.
-> Auto-detection opens each IR-named candidate and takes the first that is
-> really a GREY capture device, which gets this right; a hand-written path
-> often does not.
-
-The GUI writes camera and threshold changes to `~/.config/face-auth.toml`.
-
-## Enrollment
-
-Face templates live in a root-owned directory (`/var/lib/face-auth`, mode
-`0700`), so enrolment is a privileged operation:
+RPM installation runs `/usr/libexec/authface-pam-setup enable` automatically for `sudo`, `gdm-password`, and `swaylock` (if present). On Fedora 45+, where vendor PAM files live in `/usr/lib/pam.d/`, it copies the vendor file into `/etc/pam.d/` only when needed and removes redundant overrides on uninstall.
 
 ```bash
-# Replace existing embeddings with a new capture
-sudo face-enroll --user $USER
+# Inspect PAM integration status
+/usr/libexec/authface-pam-setup status
 
-# Append new embeddings to improve recognition across lighting/angles
-sudo face-enroll --improve --user $USER
+# Disable / re-enable manually
+sudo /usr/libexec/authface-pam-setup disable
+sudo /usr/libexec/authface-pam-setup enable
 ```
 
-CLI options: `--frames`, `--interval`, `--device`, `--threshold`, `--model`,
-`--embeddings-dir`, `--improve`, `-v`.
+On SELinux-enabled systems, the package installs `face_auth.pp` (`allow xdm_t v4l_device_t:chr_file map;`) so GDM/lock screen can `mmap` the IR device.
 
-The GUI's **Enroll Face**, **Improve Matching** and **Test Authentication**
-buttons run the same helpers through `pkexec`, so you get a graphical
-authentication prompt instead of a terminal. polkit's default for
-`org.freedesktop.policykit.exec` is `auth_admin_keep`, so consecutive actions
-within a few minutes will not re-prompt.
+---
 
-Why this is not user-writable: whatever can write a face template decides whose
-face unlocks that account. If your own login could rewrite it, then so could
-anything running as you, and a stolen browser session would become a root
-shell at the next `sudo`.
+## Security & Signing Model
 
-## PAM Integration
+- **Root-owned template store:** `/var/lib/face-auth` is `0700 root:root` and template files are `0600 root:root`. Enrolment and verification require `sudo`/`pkexec`.
+- **Identity & locality:** `face-auth` trusts only `PAM_USER` (via NSS) and refuses remote sessions (`PAM_RHOST`).
+- **Symlink protection:** user config overlays and `/run/user/<uid>/face-auth-status` are opened with `O_NOFOLLOW`.
+- **Signed supply chain:**
+  - Git commits, release tags, and local RPM/SRPM builds are signed with the maintainer's GPG key (`3457E8216109BA06A7D9A9BF6816AC0A46818D7D`, public key at [`packaging/maintainer.asc`](packaging/maintainer.asc)).
+  - Packages built on **Fedora Copr** are signed automatically with the project's Copr GPG key and verified by `dnf`.
+  - ONNX models are pinned by commit/release URL and verified with SHA-256 during SRPM creation.
+- **Known limitation:** IR-only matching has no structured-light depth/liveness check. Treat face unlock as a convenience layer alongside your password, not as a replacement for it.
 
-The deploy script adds a `sufficient` `pam_exec.so quiet` line to:
-
-| Service | File | Insertion point |
-|---------|------|----------------|
-| `sudo` | `/etc/pam.d/sudo` | After `#%PAM-1.0` |
-| `gdm-password` | `/etc/pam.d/gdm-password` | After `pam_selinux_permit.so` (Fedora) / after `#%PAM-1.0` (Ubuntu/Debian) |
-| `swaylock` | `/etc/pam.d/swaylock` | After `#%PAM-1.0` |
-
-`sufficient` means: if face-auth exits 0, the user is authenticated immediately.
-If it fails (no match, no camera, timeout), PAM falls through to password prompt.
-
-`quiet` suppresses PAM chatter on the lock screen so the unlock UI stays clean.
-
-No `timeout`, `setenv`, or `env_pass` flags are needed — face-auth reads the camera
-(not stdin) and resolves `PAM_USER` via its own fallback chain.
-
-## Lock Screen Scan Indicator (GNOME Shell extension)
-
-By default the scan is silent: `face-auth` runs headless inside PAM, so the only
-feedback is the camera LED. A companion GNOME Shell extension shows live status
-**on the lock screen** while the face is being scanned:
-
-| Status | Indicator |
-|--------|-----------|
-| Scanning | Pulsing pill with camera icon + "Scanning face…" |
-| Success | Green check — "Face recognised" (briefly) |
-| Failure | Red error — "Face not recognised — use your password" |
-
-### How it works
-
-1. `face-auth` (the PAM binary) writes a status file to the authenticated user's
-   runtime directory while it runs: `/run/user/<uid>/face-auth-status` containing
-   `scanning`, then `ok` or `fail`.
-2. The extension watches that file with a `Gio.FileMonitor` while the unlock
-   UI is on screen, and renders the indicator above it.
-
-   The file is written with `O_NOFOLLOW` because `face-auth` runs as root and
-   the runtime directory belongs to the user — otherwise a symlink there would
-   aim a root write at any file on the system.
-
-No daemon, no D-Bus server — just a small status file, keeping the zero-footprint
-design of the core.
-
-### Install
-
-```bash
-# Requires GNOME Shell 45+ (Fedora 39+, Bazzite, Bluefin, Silverblue, Kinoite)
-extensions/authface-scan-indicator/install-extension.sh
-# Then: Alt+F2 → r (X11) or log out/in (Wayland)
-```
-
-Everything lives in `~/.local/share/gnome-shell/extensions/` — immutable-friendly.
-
-> **Note:** this shows on the **session lock screen** (Super+L / auto-lock), not
-> on the GDM login/greeter screen. The greeter runs in a separate locked-down
-> shell as the `gdm` user and does not expose hooks for third-party indicators.
-
-## How It Works
-
-```
-PAM (sudo / gdm-password / swaylock)
-  │
-  ▼
-face-auth (static binary)
-  ├─ Resolve PAM_USER via getent (refuses to guess from USER/LOGNAME)
-  ├─ Refuse if PAM_RHOST names a remote host
-  ├─ Load /etc/face-auth.toml + strictly-narrowing user overlay
-  ├─ V4L2 capture from IR camera (640×400 GREY, auto-detected /dev/videoN)
-  │   └─ poll() with 5s timeout — exits cleanly if camera hangs
-  ├─ Histogram equalization
-  ├─ Face detection (RetinaFace-derived ONNX model)
-  ├─ Resize to 112×112, normalize to [-1, 1]
-  ├─ tract-onnx inference (MobileFaceNet, 512-d embedding)
-  ├─ Cosine similarity vs stored embeddings (default threshold 0.6)
-  └─ Exit 0 (match) or exit 1 (no match → password prompt)
-```
-
-## Model
-
-Uses InsightFace **`w600k_mbf.onnx`** (MobileFaceNet @ WebFace600K, ~13 MB, 512-d output)
-from the `buffalo_sc` model pack, plus **`version-slim-320.onnx`** for face detection.
-Licensed under MIT (InsightFace is MIT-licensed).
-
-The recognition model is **not bundled** in this repository. `deploy.sh` downloads it from
-InsightFace's official GitHub releases and verifies the SHA-256 checksum. The detection
-model is auto-downloaded from the Ultra-Light-Fast-Generic-Face-Detector-1MB repository.
-
-## SELinux
-
-On Fedora/Bluefin/Silverblue with SELinux enforcing, the GNOME lock screen runs in the
-`xdm_t` domain. This domain cannot `mmap` video devices by default. The deploy script
-installs a minimal policy module:
-
-```
-allow xdm_t v4l_device_t:chr_file map;
-```
-
-To remove: `sudo semodule -r face_auth`
-
-If the deploy script reported missing SELinux tools:
-```bash
-sudo dnf install -y policycoreutils
-sudo checkmodule -M -m -o face_auth.mod selinux/face-auth.te
-sudo semodule_package -o face_auth.pp -m face_auth.mod
-sudo semodule -i face_auth.pp
-```
+---
 
 ## Troubleshooting
 
 ```bash
-# List available IR cameras
-ls /sys/class/video4linux/*/name
+# Check which V4L2 nodes look like IR cameras and open as GREY
+cargo run --release -p face-auth-core --example detect-camera
 
-# Grant video group access (log out/in after)
-sudo usermod -aG video $USER
+# Test stored templates directly (requires root)
+sudo face-auth --verify "$USER"; echo "exit=$?"
 
-# Debug output from a live sudo attempt
+# Debug a live sudo scan
 sudo -k; RUST_LOG=face_auth_core=debug,face_auth=debug sudo true
 
-# Check PAM logs
-journalctl | grep -i "pam_exec\|face-auth"
-
-# SELinux denials
-journalctl -k | grep face-auth | grep denied
-
-# Test a stored face directly (skips PAM; needs root to read templates)
-sudo face-auth --verify $USER
-echo $?   # 0 = match, 1 = no match, 2 = error
-
-# Raise the capture timeout (note the _MS suffix)
-FACE_AUTH_CAPTURE_TIMEOUT_MS=10000 sudo face-auth --verify $USER
-
-# GUI not launching from app menu?
-face-auth-gtk    # run from terminal to see errors
+# Check PAM and extension logs
+journalctl | grep -iE "pam_exec|face-auth" | tail -n 30
+gnome-extensions info authface-scan-indicator@jesuschapman.dev
 ```
 
-### "PAM_USER is not set"
+If you just installed or updated the GNOME Shell extension on Wayland, **log out and back in** so GNOME Shell reloads `metadata.json`.
 
-`face-auth` no longer guesses the account from `USER`/`LOGNAME`. If you are
-invoking it by hand, use `--verify` rather than setting `PAM_USER` yourself.
+---
 
-### "reports pixel format ... requires raw 8-bit GREY"
+## Packaging & Releases (Copr)
 
-The selected device is not an IR sensor — it is an ordinary RGB webcam, or the
-metadata node that sits next to the real capture node. Let auto-detection pick
-one, or check `v4l2-ctl --device /dev/videoN --list-formats`.
-
-### Preview flickers, or "no face detected" every time
-
-Most Windows Hello IR modules **strobe their illuminator**, emitting a lit frame
-and a near-black one alternately. Check what yours does:
+See [`packaging/COPR.md`](packaging/COPR.md) for full details on local SRPM builds, GPG signing with `packaging/sign-rpms.sh`, and automated Copr releases via [`.github/workflows/copr-release.yml`](.github/workflows/copr-release.yml).
 
 ```bash
-cargo run --example frame-stats
+# Release checklist
+# 1. Update Version: and %changelog in packaging/authface.spec
+git commit -S -m "chore: release v0.2.0"
+git tag -s v0.2.0 -m "authFace 0.2.0"
+git push origin main v0.2.0
+gh release create v0.2.0 --generate-notes   # verifies GPG tag & triggers Copr
 ```
 
-On the reference ASUS sensor the lit frames mean 71–237 (of 255) and the unlit
-ones 2–5, strictly alternating at 15 fps. authFace captures frames in pairs and
-keeps the brighter, so this is handled — but if `frame-stats` shows *every*
-frame dark, the illuminator is not firing and no amount of software will help.
-
-A dark frame is worse than useless: histogram equalisation stretches its narrow
-range across the full scale and turns sensor noise into a high-contrast grey
-field, which is what a flickering preview is showing you.
-
-### Which camera will it use?
-
-```bash
-cargo run --example detect-camera
-```
-
-Lists every V4L2 node, whether its name looks like an IR sensor, whether it
-really opens as a GREY capture device, and which one authentication would pick.
-
-### Multi-camera picks the wrong device / no device selected
-
-```bash
-# See which IR device is detected
-sudo face-auth --verify $USER   # with RUST_LOG=face_auth_core=debug
-
-# Pin a specific camera in your own config (must be a real IR device)
-echo 'device = "/dev/video2"' >> ~/.config/face-auth.toml
-```
-
-### My threshold change did nothing
-
-A user config may only make matching *stricter*. To loosen it, lower
-`threshold` in `/etc/face-auth.toml` as root — see [Configuration](#configuration).
-
-## Security & Limitations
-
-### Trust model
-
-- **Face templates are root-owned.** `/var/lib/face-auth` is mode `0700`,
-  root:root, with templates at `0600`. Whatever can write a template decides
-  whose face unlocks that account, so enrolment goes through `sudo`/`pkexec`.
-- **The PAM path trusts only `/etc/face-auth.toml`.** A user's own config may
-  make matching stricter, never looser, and may not redirect the model or
-  template paths. `FACE_AUTH_*` environment variables are ignored during
-  authentication. See [Configuration](#configuration).
-- **Identity comes from `PAM_USER` only.** `face-auth` refuses to run if PAM
-  did not set it, rather than falling back to `USER`, `LOGNAME` or `id -un`.
-- **Remote sessions are refused.** If `PAM_RHOST` names a non-local host,
-  face authentication is declined — the camera is at the console, so otherwise
-  whoever is sitting at the desk would authenticate an SSH session.
-
-### Known limitations
-
-- **IR-only, no liveness detection:** an IR camera resists casual photo
-  spoofing, but there is no structured-light or dot-projection depth check.
-  A high-quality IR-visible print or a 3D mask may bypass verification. This is
-  the main residual risk and it is inherent to the approach — treat face unlock
-  as a convenience over a password you still have, not as a stronger factor.
-- **No rate limiting or lockout.** Every prompt allows a fresh scan window.
-  PAM's own `pam_faildelay`/`pam_tally2` are not wired up.
-- **`sufficient` bypasses the rest of the auth stack.** A successful match
-  satisfies authentication outright; any other `auth` module below the
-  face-auth line is skipped. That is the point, but it means the strength of
-  the whole stack becomes the strength of the face match.
-- **SELinux policy scope:** the lock-screen policy grants `xdm_t` mmap access
-  to all V4L2 devices. A trade-off for drop-in compatibility; narrowing it
-  requires custom udev device types.
-- **x86_64 only:** V4L2 ioctl numbers and struct layouts are hardcoded.
-  ARM/aarch64 requires switching to the `v4l` crate.
-- **Model integrity:** both ONNX models are pinned by SHA-256 and the detector
-  URL is pinned to a commit, not a branch. `deploy.sh` aborts on mismatch.
+---
 
 ## Project Structure
 
-```
+```text
 authFace/
-  crates/
-    face-auth-core/          # Core library
-      src/
-        capture.rs           # V4L2 capture + poll() timeout + IR camera auto-detect
-        config.rs            # Layered config + narrowing overlay for PAM + per-user load
-        detector.rs          # Face detection (RetinaFace-based ONNX model)
-        error.rs             # Error types
-        inference.rs         # tract-onnx model loading + encoding
-        lib.rs               # FaceAuth struct, auth + enroll + scan
-        preprocess.rs        # Histogram equalize, resize, normalize
-        storage.rs           # Binary embedding I/O (versioned, atomic, 0600)
-        user.rs              # NSS lookup + username validation
-        verify.rs            # Cosine similarity
-    face-auth/               # PAM binary (stdin-less, PAM_USER fallback)
-    face-enroll/             # Enrollment CLI
-    face-auth-gtk/           # GTK4 settings GUI
-  config/
-    face-auth.toml.example   # Documented config template
-  data/
-    desktop file + icon      # App launcher assets
-  selinux/
-    face-auth.te             # SELinux policy source
-  extensions/
-    authface-scan-indicator/ # GNOME Shell lock-screen scan indicator
-      extension.js
-      metadata.json
-      install-extension.sh
-  deploy.sh                  # Core auth installer
-  deploy-gui.sh              # Optional GUI installer
-  uninstall.sh               # Removal script (--gui, --purge flags)
+├── .copr/Makefile                          # Copr make_srpm entrypoint (cargo vendor + SHA-256 models)
+├── .github/workflows/copr-release.yml      # Verifies GPG tag + spec version & triggers Copr build
+├── config/face-auth.toml.example           # Documented configuration template
+├── crates/
+│   ├── face-auth-core/                     # Capture, detection, preprocessing, inference, i18n, config, storage
+│   ├── face-auth/                          # PAM helper + TTY animated status indicator
+│   ├── face-enroll/                        # Root-owned enrolment CLI
+│   └── authface-gui/                       # Optional GNOME/libadwaita settings GUI (dev.jesuschapman.authface)
+├── data/                                   # Desktop entry, banner & Adwaita SVG + symbolic icons
+├── extensions/authface-scan-indicator/     # GNOME Shell 45–51 lock-screen scan indicator
+├── packaging/
+│   ├── authface.spec                       # RPM spec (authface, authface-gui, gnome-shell-extension-*)
+│   ├── authface-pam-setup                  # Idempotent PAM helper (sudo, gdm-password, swaylock)
+│   ├── authface.tmpfiles                   # tmpfiles.d rules for /var/lib/face-auth & face-auth-meta
+│   ├── dev.jesuschapman.authface.policy    # Polkit actions for pkexec
+│   ├── maintainer.asc                      # Maintainer public GPG key for CI tag verification
+│   ├── sign-rpms.sh                        # Local RPM/SRPM GPG signing helper
+│   └── COPR.md                             # Detailed Copr & RPM guide (ES)
+├── selinux/face-auth.te                    # SELinux policy source
+├── deploy.sh / deploy-gui.sh / uninstall.sh
+├── README.md
+└── README.es.md
 ```
+
+---
 
 ## License
 
-MIT
+Licensed under the **MIT License**.
 
-This is a fork of [pfalkingham/authFace](https://github.com/pfalkingham/authFace) (MIT). The
-facial recognition model is InsightFace's `w600k_mbf.onnx` (MIT) and the face detector is
-`version-slim-320.onnx` (MIT).
+- Author & maintainer: **JesusChapman** (`developer@jesuschapman.me`) · [JesusChapman/authFace](https://github.com/JesusChapman/authFace) · [Fedora Copr](https://copr.fedorainfracloud.org/coprs/jesuschapman/authface/)
+- Recognition model: InsightFace **`w600k_mbf.onnx`** (MIT).
+- Detection model: Ultra-Light-Fast-Generic-Face-Detector-1MB **`version-slim-320.onnx`** (MIT).

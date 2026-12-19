@@ -310,7 +310,8 @@ fn main() {
         scan_interval,
         max_attempts,
         &mut |event| match event {
-            ScanEvent::AttemptFailed { .. } => {
+            ScanEvent::AttemptFailed { attempt, .. } => {
+                write_status(&info, &format!("retry:{attempt}"));
                 if let Some(d) = display.as_ref() {
                     d.set_message(messages.retry);
                 }

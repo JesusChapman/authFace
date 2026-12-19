@@ -25,6 +25,7 @@ const CAPTURE_TIMEOUT_RANGE: std::ops::RangeInclusive<u64> = 100..=30_000;
 const SCAN_DURATION_RANGE: std::ops::RangeInclusive<u64> = 500..=30_000;
 const SCAN_INTERVAL_RANGE: std::ops::RangeInclusive<u64> = 0..=5_000;
 const MAX_ATTEMPTS_RANGE: std::ops::RangeInclusive<u32> = 1..=20;
+const MAX_FACES_RANGE: std::ops::RangeInclusive<u32> = 1..=20;
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct FaceAuthConfig {
@@ -38,6 +39,7 @@ pub struct FaceAuthConfig {
     pub scan_duration_ms: Option<u64>,
     pub scan_interval_ms: Option<u64>,
     pub max_attempts: Option<u32>,
+    pub max_faces: Option<u32>,
 }
 
 impl Default for FaceAuthConfig {
@@ -53,6 +55,7 @@ impl Default for FaceAuthConfig {
             scan_duration_ms: Some(5000),
             scan_interval_ms: Some(0),
             max_attempts: Some(5),
+            max_faces: Some(crate::storage::DEFAULT_MAX_FACES),
         }
     }
 }
@@ -278,6 +281,15 @@ impl FaceAuthConfig {
         self.max_attempts
             .unwrap_or(5)
             .clamp(*MAX_ATTEMPTS_RANGE.start(), *MAX_ATTEMPTS_RANGE.end())
+    }
+
+    /// Maximum number of named face profiles that may be enrolled per user.
+    /// UVC IR cameras stream raw video and do not enforce a hardware slot
+    /// limit, so this defaults to 5 unless overridden in `/etc/face-auth.toml`.
+    pub fn max_faces(&self) -> u32 {
+        self.max_faces
+            .unwrap_or(crate::storage::DEFAULT_MAX_FACES)
+            .clamp(*MAX_FACES_RANGE.start(), *MAX_FACES_RANGE.end())
     }
 }
 

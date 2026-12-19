@@ -64,3 +64,6 @@ scan_interval_ms = 0
 # Maximum failed recognition or capture attempts before falling back to
 # password authentication (1 - 20, default 5).
 max_attempts = 5
+
+# Maximum number of named face profiles per user (1 - 20, default 5).
+max_faces = 5

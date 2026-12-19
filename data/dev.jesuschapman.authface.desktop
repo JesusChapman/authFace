@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Name=Face Authentication
+Name[es]=Autenticación Facial
+Name[pt]=Autenticação Facial
+Name[zh_CN]=人脸认证
+Name[ru]=Распознавание лица
+Name[fr]=Authentification faciale
+Comment=Configure infrared face unlock and enrolled faces
+Comment[es]=Configura el desbloqueo facial infrarrojo y los rostros registrados
+Comment[pt]=Configure o desbloqueio facial infravermelho e os rostos cadastrados
+Comment[zh_CN]=配置红外人脸解锁和已录入的人脸
+Comment[ru]=Настройка инфракрасной разблокировки по лицу и сохранённых лиц
+Comment[fr]=Configurer le déverrouillage facial infrarouge et les visages enregistrés
+Exec=authface-gui
+Icon=dev.jesuschapman.authface
+Categories=Settings;Security;
+Terminal=false
+StartupNotify=true
+StartupWMClass=dev.jesuschapman.authface
+X-GNOME-Settings-Panel=face-auth

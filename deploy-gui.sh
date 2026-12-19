@@ -23,13 +23,13 @@ if [ "$USR_WRITABLE" = true ]; then
     BIN_DIR="/usr/local/bin"
     APP_DIR="/usr/share/applications"
     ICON_DIR="/usr/share/icons/hicolor/scalable/apps"
-    DATA_DIR="/usr/local/share/face-auth-gtk"
+    DATA_DIR="/usr/local/share/authface-gui"
 else
     echo "Detected read-only /usr, using per-user paths for $ACTUAL_USER..."
     BIN_DIR="${XDG_BIN_HOME:-$ACTUAL_HOME/.local/bin}"
     APP_DIR="${XDG_DATA_HOME:-$ACTUAL_HOME/.local/share}/applications"
     ICON_DIR="${XDG_DATA_HOME:-$ACTUAL_HOME/.local/share}/icons/hicolor/scalable/apps"
-    DATA_DIR="${XDG_DATA_HOME:-$ACTUAL_HOME/.local/share}/face-auth-gtk"
+    DATA_DIR="${XDG_DATA_HOME:-$ACTUAL_HOME/.local/share}/authface-gui"
 fi
 
 # ---- Ensure PATH includes our bin dir ----
@@ -71,11 +71,11 @@ as_user() {
     fi
 }
 
-if [ -f "target/release/face-auth-gtk" ] && [ -z "${FACE_AUTH_FORCE_BUILD:-}" ]; then
+if [ -f "target/release/authface-gui" ] && [ -z "${FACE_AUTH_FORCE_BUILD:-}" ]; then
     echo "Using pre-built binary from target/release/"
 elif CARGO_BIN="$(find_cargo)"; then
-    echo "Building face-auth-gtk with $CARGO_BIN..."
-    as_user "$CARGO_BIN" build --release -p face-auth-gtk || {
+    echo "Building authface-gui with $CARGO_BIN..."
+    as_user "$CARGO_BIN" build --release -p authface-gui || {
         echo ""
         echo "Build failed. The GUI needs GTK4 and libadwaita development files:"
         echo "  Arch/CachyOS:  sudo pacman -S --needed gtk4 libadwaita"
@@ -96,16 +96,20 @@ else
 fi
 
 # ---- Install binary ----
-echo "Installing binary to $BIN_DIR/face-auth-gtk..."
-install -Dm755 target/release/face-auth-gtk "$BIN_DIR/face-auth-gtk"
+echo "Installing binary to $BIN_DIR/authface-gui..."
+install -Dm755 target/release/authface-gui "$BIN_DIR/authface-gui"
 
 # ---- Install .desktop file ----
 echo "Installing desktop file to $APP_DIR/..."
-install -Dm644 data/com.github.pfalkingham.face-auth-gtk.desktop "$APP_DIR/com.github.pfalkingham.face-auth-gtk.desktop"
+install -Dm644 data/dev.jesuschapman.authface.desktop "$APP_DIR/dev.jesuschapman.authface.desktop"
 
-# ---- Install icon ----
-echo "Installing icon to $ICON_DIR/..."
-install -Dm644 data/com.github.pfalkingham.face-auth-gtk.svg "$ICON_DIR/com.github.pfalkingham.face-auth-gtk.svg"
+# ---- Install icons ----
+echo "Installing icons to $ICON_DIR/..."
+install -Dm644 data/dev.jesuschapman.authface.svg "$ICON_DIR/dev.jesuschapman.authface.svg"
+SYMBOLIC_DIR="${ICON_DIR%/scalable/apps}/symbolic/apps"
+install -Dm644 data/dev.jesuschapman.authface-symbolic.svg "$SYMBOLIC_DIR/dev.jesuschapman.authface-symbolic.svg"
+HICOLOR_DIR="${ICON_DIR%/scalable/apps}"
+gtk4-update-icon-cache -f -t "$HICOLOR_DIR" 2>/dev/null || gtk-update-icon-cache -f -t "$HICOLOR_DIR" 2>/dev/null || true
 
 # ---- Ensure model directory exists ----
 echo "Ensuring model directory exists..."
@@ -114,5 +118,5 @@ mkdir -p "$SHARE_DIR"
 echo ""
 echo "=== GUI install complete! ==="
 echo ""
-echo "Launch from the application menu: Face Authentication Settings"
-echo "Or run: face-auth-gtk (if $BIN_DIR is in PATH)"
+echo "Launch from the application menu: Face Authentication"
+echo "Or run: authface-gui (if $BIN_DIR is in PATH)"

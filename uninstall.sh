@@ -34,27 +34,30 @@ PAM_DIR="/etc/pam.d"
 
 if [ "$USR_WRITABLE" = true ]; then
     ICON_DIR="/usr/share/icons/hicolor/scalable/apps"
+    SYMBOLIC_DIR="/usr/share/icons/hicolor/symbolic/apps"
     APP_DIR="/usr/share/applications"
-    GUI_DATA_DIR="/usr/local/share/face-auth-gtk"
+    GUI_DATA_DIR="/usr/local/share/authface-gui"
 else
     ICON_DIR="${XDG_DATA_HOME:-$ACTUAL_HOME/.local/share}/icons/hicolor/scalable/apps"
+    SYMBOLIC_DIR="${XDG_DATA_HOME:-$ACTUAL_HOME/.local/share}/icons/hicolor/symbolic/apps"
     APP_DIR="${XDG_DATA_HOME:-$ACTUAL_HOME/.local/share}/applications"
-    GUI_DATA_DIR="${XDG_DATA_HOME:-$ACTUAL_HOME/.local/share}/face-auth-gtk"
+    GUI_DATA_DIR="${XDG_DATA_HOME:-$ACTUAL_HOME/.local/share}/authface-gui"
 fi
 
 if [ "$GUI_ONLY" = true ]; then
     echo "Removing GUI binary..."
-    rm -f "$BIN_DIR/face-auth-gtk"
-    rm -f "${XDG_BIN_HOME:-$ACTUAL_HOME/.local/bin}/face-auth-gtk"
+    rm -f "$BIN_DIR/authface-gui" "$BIN_DIR/face-auth-gtk"
+    rm -f "${XDG_BIN_HOME:-$ACTUAL_HOME/.local/bin}/authface-gui" "${XDG_BIN_HOME:-$ACTUAL_HOME/.local/bin}/face-auth-gtk"
 
     echo "Removing desktop file..."
-    rm -f "$APP_DIR/com.github.pfalkingham.face-auth-gtk.desktop"
+    rm -f "$APP_DIR/dev.jesuschapman.authface.desktop" "$APP_DIR/com.github.pfalkingham.face-auth-gtk.desktop"
 
-    echo "Removing icon..."
-    rm -f "$ICON_DIR/com.github.pfalkingham.face-auth-gtk.svg"
+    echo "Removing icons..."
+    rm -f "$ICON_DIR/dev.jesuschapman.authface.svg" "$ICON_DIR/com.github.pfalkingham.face-auth-gtk.svg"
+    rm -f "$SYMBOLIC_DIR/dev.jesuschapman.authface-symbolic.svg" "$SYMBOLIC_DIR/com.github.pfalkingham.face-auth-gtk-symbolic.svg"
 
     echo "Removing GUI data..."
-    rm -rf "$GUI_DATA_DIR"
+    rm -rf "$GUI_DATA_DIR" "/usr/local/share/face-auth-gtk"
 
     echo ""
     echo "GUI uninstall complete!"
@@ -64,7 +67,7 @@ fi
 echo "Removing binaries..."
 rm -f "$BIN_DIR/face-auth"
 rm -f "$BIN_DIR/face-enroll"
-rm -f "$BIN_DIR/face-auth-gtk"
+rm -f "$BIN_DIR/authface-gui" "$BIN_DIR/face-auth-gtk"
 
 echo "Removing model and SELinux policy..."
 rm -rf "$SHARE_DIR"
@@ -72,13 +75,16 @@ rm -rf "$SHARE_DIR"
 echo "Removing config..."
 rm -f "$CONFIG_DIR/face-auth.toml"
 
-echo "Removing desktop entry and icon..."
-rm -f "$APP_DIR/com.github.pfalkingham.face-auth-gtk.desktop"
+echo "Removing desktop entry and icons..."
+rm -f "$APP_DIR/dev.jesuschapman.authface.desktop" "$APP_DIR/com.github.pfalkingham.face-auth-gtk.desktop"
+rm -f "${XDG_DATA_HOME:-$ACTUAL_HOME/.local/share}/applications/dev.jesuschapman.authface.desktop"
 rm -f "${XDG_DATA_HOME:-$ACTUAL_HOME/.local/share}/applications/com.github.pfalkingham.face-auth-gtk.desktop"
-rm -f "$ICON_DIR/com.github.pfalkingham.face-auth-gtk.svg"
+rm -f "$ICON_DIR/dev.jesuschapman.authface.svg" "$ICON_DIR/com.github.pfalkingham.face-auth-gtk.svg"
+rm -f "$SYMBOLIC_DIR/dev.jesuschapman.authface-symbolic.svg" "$SYMBOLIC_DIR/com.github.pfalkingham.face-auth-gtk-symbolic.svg"
+rm -f "${XDG_DATA_HOME:-$ACTUAL_HOME/.local/share}/icons/hicolor/scalable/apps/dev.jesuschapman.authface.svg"
 rm -f "${XDG_DATA_HOME:-$ACTUAL_HOME/.local/share}/icons/hicolor/scalable/apps/com.github.pfalkingham.face-auth-gtk.svg"
-rm -rf "$GUI_DATA_DIR"
-rm -rf "${XDG_DATA_HOME:-$ACTUAL_HOME/.local/share}/face-auth-gtk"
+rm -rf "$GUI_DATA_DIR" "/usr/local/share/face-auth-gtk"
+rm -rf "${XDG_DATA_HOME:-$ACTUAL_HOME/.local/share}/authface-gui" "${XDG_DATA_HOME:-$ACTUAL_HOME/.local/share}/face-auth-gtk"
 
 echo "Restoring PAM configs..."
 for service in sudo swaylock gdm-password; do
