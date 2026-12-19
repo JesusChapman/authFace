@@ -42,8 +42,8 @@ Un único paquete fuente (SRPM) llamado `authface` genera tres paquetes `.rpm` s
 
 | Paquete | Arquitectura | Contenido |
 |---------|--------------|-----------|
-| **`authface`** | `x86_64` | `face-auth`, `face-enroll`, modelos ONNX verificados por SHA-256, `/etc/face-auth.toml`, `/var/lib/face-auth`, módulo SELinux, política Polkit, `tmpfiles.d` y `authface-pam-setup`. |
-| **`authface-gui`** | `x86_64` | Aplicación de configuración GTK4/libadwaita (`authface-gui`, `dev.jesuschapman.authface`), lanzador `.desktop` e íconos SVG Adwaita. (`Provides`/`Obsoletes` `authface-gtk`.) |
+| **`authface`** | `x86_64`, `aarch64` | `face-auth`, `face-enroll`, modelos ONNX verificados por SHA-256, `/etc/face-auth.toml`, `/var/lib/face-auth`, módulo SELinux, política Polkit, `tmpfiles.d` y `authface-pam-setup`. |
+| **`authface-gui`** | `x86_64`, `aarch64` | Aplicación de configuración GTK4/libadwaita (`authface-gui`, `dev.jesuschapman.authface`), lanzador `.desktop` e íconos SVG Adwaita. (`Provides`/`Obsoletes` `authface-gtk`.) |
 | **`gnome-shell-extension-authface-scan-indicator`** | `noarch` | Extensión del sistema con el indicador de escaneo en la pantalla de bloqueo para GNOME Shell 45–51. |
 
 ---

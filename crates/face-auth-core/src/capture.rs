@@ -4,9 +4,16 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use libc::{c_void, mmap, munmap, pollfd, PROT_READ, MAP_SHARED, MAP_FAILED, POLLIN};
 use anyhow::Result;
 
-// Correct ioctl numbers from kernel headers (x86_64)
-// NOTE: This module is x86_64-only. ioctl numbers and struct layouts are ABI-dependent.
-// For ARM/aarch64 support, replace with the `v4l` or `v4l2-sys` crates.
+// V4L2 ioctl numbers and struct layouts from Linux asm-generic/ioctl.h +
+// linux/videodev2.h for 64-bit little-endian Linux (LP64: x86_64 and aarch64).
+#[cfg(not(all(
+    target_os = "linux",
+    target_pointer_width = "64",
+    target_endian = "little"
+)))]
+compile_error!(
+    "V4L2 ioctl numbers and struct layouts in capture.rs require 64-bit little-endian Linux (x86_64 or aarch64)"
+);
 const VIDIOC_G_FMT: u64 = 0xc0d05604;
 const VIDIOC_REQBUFS: u64 = 0xc0145608;
 const VIDIOC_QUERYBUF: u64 = 0xc0585609;
@@ -198,7 +205,7 @@ impl Camera {
             ioctl(fd.as_raw_fd(), VIDIOC_QUERYBUF, &mut buf as *mut _ as *mut c_void)?;
 
             let length = buf.length as usize;
-            let offset = buf.m as libc::off_t;
+            let offset = (buf.m as u32) as libc::off_t;
             let ptr = unsafe {
                 mmap(
                     std::ptr::null_mut(),
@@ -485,5 +492,16 @@ mod tests {
         assert!(!name_suggests_ir("Integrated Webcam"));
         assert!(!name_suggests_ir("Mirror Cam"));
         assert!(!name_suggests_ir("USB Camera I"));
+    }
+
+    #[test]
+    fn v4l2_abi_layout_matches_linux_lp64() {
+        assert_eq!(std::mem::size_of::<v4l2_format>(), 208);
+        assert_eq!(std::mem::offset_of!(v4l2_format, raw), 8);
+        assert_eq!(std::mem::size_of::<v4l2_requestbuffers>(), 20);
+        assert_eq!(std::mem::size_of::<v4l2_buffer>(), 88);
+        assert_eq!(std::mem::offset_of!(v4l2_buffer, timestamp), 24);
+        assert_eq!(std::mem::offset_of!(v4l2_buffer, m), 64);
+        assert_eq!(std::mem::offset_of!(v4l2_buffer, length), 72);
     }
 }

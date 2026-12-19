@@ -7,7 +7,7 @@ Mantenedor: `JesusChapman <developer@jesuschapman.me>`
 
 Desde un único paquete fuente (SRPM) en Copr se compilan **3 paquetes `.rpm` separados**:
 
-1. **`authface`** (`x86_64`):
+1. **`authface`** (`x86_64`, `aarch64`):
    - Binarios `/usr/bin/face-auth` y `/usr/bin/face-enroll`
    - Modelos ONNX en `/usr/share/face-auth/` (descargados y verificados con SHA-256 en `.copr/Makefile`)
    - Configuración `/etc/face-auth.toml` (`%config(noreplace)`)
@@ -15,7 +15,7 @@ Desde un único paquete fuente (SRPM) en Copr se compilan **3 paquetes `.rpm` se
    - Módulo SELinux `face_auth.pp`
    - Políticas Polkit (`dev.jesuschapman.authface.policy`)
    - Script `/usr/libexec/authface-pam-setup` que activa automáticamente `sudo`, `gdm-password` (compatible con `/usr/lib/pam.d` de Fedora 45+) y `swaylock` al instalar, y limpia todo al desinstalar.
-2. **`authface-gui`** (`x86_64`, recomendado por `authface`, instalable/desinstalable por separado):
+2. **`authface-gui`** (`x86_64`, `aarch64`, recomendado por `authface`, instalable/desinstalable por separado):
    - Interfaz gráfica `/usr/bin/authface-gui`, `.desktop` (`dev.jesuschapman.authface`) e iconos SVG.
 3. **`gnome-shell-extension-authface-scan-indicator`** (`noarch`, recomendado cuando `gnome-shell` está instalado):
    - Extensión del sistema en `/usr/share/gnome-shell/extensions/authface-scan-indicator@jesuschapman.dev/` (compatible con GNOME Shell 45–51).
@@ -55,10 +55,9 @@ En Fedora Copr existen **dos capas de firma**:
    - **How to build SRPM from source:** `make_srpm` (usa `.copr/Makefile` automáticamente)
    - Opcional: activa **Auto-rebuild** para compilar en cada push a `main`.
 3. En **Settings** del proyecto Copr, marca los **Chroots** deseados:
-   - `fedora-43-x86_64`
-   - `fedora-44-x86_64`
-   - `fedora-45-x86_64`
-   - `fedora-rawhide-x86_64`
+   - `fedora-45-x86_64` / `fedora-45-aarch64`
+   - `centos-stream-10-x86_64` / `centos-stream-10-aarch64`
+   - `fedora-rawhide-x86_64` / `fedora-rawhide-aarch64`
    *(Si `fedora-45` aún aparece bajo `rawhide` o distinto, marca las versiones Fedora vigentes que te muestre la lista.)*
 4. En **Packages** → `authface` → **Rebuild** para lanzar la primera compilación.
 

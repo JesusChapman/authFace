@@ -42,8 +42,8 @@ A single Copr source package (`authface`) builds three separate RPM packages:
 
 | Package | Arch | Contents |
 |---------|------|----------|
-| **`authface`** | `x86_64` | `face-auth`, `face-enroll`, pinned SHA-256 ONNX models, `/etc/face-auth.toml`, `/var/lib/face-auth`, SELinux module, Polkit policy, `tmpfiles.d`, and `authface-pam-setup`. |
-| **`authface-gui`** | `x86_64` | Native GTK4/libadwaita settings app (`authface-gui`, `dev.jesuschapman.authface`), `.desktop` launcher, and Adwaita SVG icons. (`Provides`/`Obsoletes` `authface-gtk`.) |
+| **`authface`** | `x86_64`, `aarch64` | `face-auth`, `face-enroll`, pinned SHA-256 ONNX models, `/etc/face-auth.toml`, `/var/lib/face-auth`, SELinux module, Polkit policy, `tmpfiles.d`, and `authface-pam-setup`. |
+| **`authface-gui`** | `x86_64`, `aarch64` | Native GTK4/libadwaita settings app (`authface-gui`, `dev.jesuschapman.authface`), `.desktop` launcher, and Adwaita SVG icons. (`Provides`/`Obsoletes` `authface-gtk`.) |
 | **`gnome-shell-extension-authface-scan-indicator`** | `noarch` | System-wide lock-screen status indicator extension for GNOME Shell 45–51. |
 
 ---

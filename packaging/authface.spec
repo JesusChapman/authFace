@@ -8,7 +8,7 @@ Summary:        Windows Hello-style IR camera face unlock for Linux
 License:        MIT
 URL:            https://github.com/JesusChapman/authFace
 Packager:       JesusChapman <developer@jesuschapman.me>
-ExclusiveArch:  x86_64
+ExclusiveArch:  x86_64 aarch64
 
 Source0:        %{name}-%{version}.tar.gz
 Source1:        %{name}-%{version}-vendor.tar.xz
