@@ -2,6 +2,7 @@ pub mod capture;
 pub mod config;
 pub mod detector;
 pub mod error;
+pub mod i18n;
 pub mod inference;
 pub mod preprocess;
 pub mod storage;
@@ -17,6 +18,16 @@ use crate::storage::EmbeddingStore;
 use crate::verify::verify_embedding;
 use anyhow::Result;
 use std::time::{Duration, Instant};
+
+/// Events emitted during a face authentication scan window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScanEvent {
+    /// A capture error or non-matching face occurred.
+    AttemptFailed { attempt: u32, max_attempts: u32 },
+}
+
+/// Progress sink for callers that want to display scan feedback.
+pub type ScanEventFn<'a> = &'a mut dyn FnMut(ScanEvent);
 
 /// Progress reporting for the interactive enrolment paths.
 ///
@@ -85,12 +96,34 @@ impl FaceAuth {
         verify_embedding(&embedding, &store, self.config.threshold())
     }
 
-    /// Keep capturing until a frame matches or the scan window closes.
+    /// Keep capturing until a frame matches, `max_attempts` is reached, or the
+    /// scan window closes.
     pub fn authenticate_scan(
         &mut self,
         user: &str,
         duration_ms: u64,
         interval_ms: u64,
+    ) -> Result<bool> {
+        let max_attempts = self.config.max_attempts();
+        self.authenticate_scan_with_events(
+            user,
+            duration_ms,
+            interval_ms,
+            max_attempts,
+            &mut |_| {},
+        )
+    }
+
+    /// Like [`FaceAuth::authenticate_scan`], reporting failed attempts via
+    /// `on_event` so interactive callers (such as `sudo` on a TTY) can update
+    /// the user prompt cleanly.
+    pub fn authenticate_scan_with_events(
+        &mut self,
+        user: &str,
+        duration_ms: u64,
+        interval_ms: u64,
+        max_attempts: u32,
+        on_event: ScanEventFn<'_>,
     ) -> Result<bool> {
         let t0 = Instant::now();
         let store = EmbeddingStore::load(user, &self.config.embeddings_dir())?;
@@ -99,8 +132,10 @@ impl FaceAuth {
         let mut cam = Camera::open(&self.config.device())?;
         tracing::debug!(elapsed = ?t0.elapsed(), "camera open");
 
+        let max_attempts = max_attempts.max(1);
         let deadline = Instant::now() + Duration::from_millis(duration_ms);
         let mut frame_num: usize = 0;
+        let mut failed_attempts: u32 = 0;
         let mut consecutive_errors = 0u32;
         let mut last_reject: Option<FrameQuality> = None;
 
@@ -120,9 +155,14 @@ impl FaceAuth {
                 match last_reject {
                     Some(q) => tracing::debug!(
                         frames = frame_num,
+                        failed_attempts,
                         "scan window elapsed; no frame passed quality checks — last: {q}"
                     ),
-                    None => tracing::debug!(frames = frame_num, "scan window elapsed without a match"),
+                    None => tracing::debug!(
+                        frames = frame_num,
+                        failed_attempts,
+                        "scan window elapsed without a match"
+                    ),
                 }
                 return Ok(false);
             }
@@ -135,8 +175,13 @@ impl FaceAuth {
                 }
                 Err(e) => {
                     consecutive_errors += 1;
-                    tracing::warn!(frame = frame_num, error = %e, "capture failed");
-                    if consecutive_errors >= 3 {
+                    failed_attempts += 1;
+                    tracing::warn!(frame = frame_num, failed_attempts, error = %e, "capture failed");
+                    on_event(ScanEvent::AttemptFailed {
+                        attempt: failed_attempts,
+                        max_attempts,
+                    });
+                    if failed_attempts >= max_attempts || consecutive_errors >= 3 {
                         return Err(e);
                     }
                     nap(deadline);
@@ -167,6 +212,16 @@ impl FaceAuth {
                 tracing::debug!(frame = frame_num, elapsed = ?t0.elapsed(), "match");
                 return Ok(true);
             }
+
+            failed_attempts += 1;
+            tracing::debug!(frame = frame_num, failed_attempts, max_attempts, "face did not match");
+            if failed_attempts >= max_attempts {
+                return Ok(false);
+            }
+            on_event(ScanEvent::AttemptFailed {
+                attempt: failed_attempts,
+                max_attempts,
+            });
 
             nap(deadline);
         }

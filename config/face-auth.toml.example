@@ -60,3 +60,7 @@ scan_duration_ms = 5000
 # camera and by inference, so it cannot spin. Raise it only to trade unlock
 # speed for CPU.
 scan_interval_ms = 0
+
+# Maximum failed recognition or capture attempts before falling back to
+# password authentication (1 - 20, default 5).
+max_attempts = 5

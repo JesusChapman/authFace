@@ -5,19 +5,104 @@
 //! reads from its environment is attacker-influenced except `PAM_USER`, which
 //! `pam_exec` sets from the PAM handle itself.
 
-use face_auth_core::{user, FaceAuth, FaceAuthConfig};
+use face_auth_core::i18n::{Locale, Messages};
+use face_auth_core::storage::EmbeddingStore;
+use face_auth_core::{user, FaceAuth, FaceAuthConfig, ScanEvent};
 use std::env;
 use std::fs::OpenOptions;
-use std::io::Write;
+use std::io::{self, IsTerminal, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 use tracing_subscriber::{fmt, EnvFilter};
 
 /// Status values consumed by the GNOME Shell scan indicator.
 const STATUS_SCANNING: &str = "scanning";
 const STATUS_OK: &str = "ok";
 const STATUS_FAIL: &str = "fail";
+
+/// Three-dot wave moving left to right across the status line.
+const DOT_FRAMES: [&str; 6] = [".  ", ".. ", "...", " ..", "  .", "   "];
+const DOT_FRAME_INTERVAL: Duration = Duration::from_millis(220);
+
+/// Interactive terminal status indicator shown when `stderr` is a TTY (e.g.
+/// `sudo`). Complete no-op on non-interactive PAM callers such as GDM.
+struct StatusDisplay {
+    message: Arc<Mutex<&'static str>>,
+    stop: Arc<AtomicBool>,
+    handle: Option<JoinHandle<()>>,
+}
+
+impl StatusDisplay {
+    fn start(initial_message: &'static str) -> Option<Self> {
+        if !io::stderr().is_terminal() {
+            return None;
+        }
+        let message = Arc::new(Mutex::new(initial_message));
+        let stop = Arc::new(AtomicBool::new(false));
+        let msg_bg = Arc::clone(&message);
+        let stop_bg = Arc::clone(&stop);
+
+        let handle = thread::spawn(move || {
+            let mut frame_idx = 0usize;
+            while !stop_bg.load(Ordering::Acquire) {
+                let text = msg_bg.lock().map(|g| *g).unwrap_or(initial_message);
+                let frame = DOT_FRAMES[frame_idx % DOT_FRAMES.len()];
+                let mut err = io::stderr().lock();
+                let _ = write!(err, "\r\x1b[2K{text} {frame}");
+                let _ = err.flush();
+                frame_idx = frame_idx.wrapping_add(1);
+                thread::sleep(DOT_FRAME_INTERVAL);
+            }
+        });
+
+        Some(Self {
+            message,
+            stop,
+            handle: Some(handle),
+        })
+    }
+
+    fn set_message(&self, text: &'static str) {
+        if let Ok(mut guard) = self.message.lock() {
+            *guard = text;
+        }
+    }
+
+    fn stop_thread(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
+
+    fn finish(mut self, final_message: &str) {
+        self.stop_thread();
+        let mut err = io::stderr().lock();
+        let _ = writeln!(err, "\r\x1b[2K{final_message}");
+        let _ = err.flush();
+    }
+}
+
+impl Drop for StatusDisplay {
+    fn drop(&mut self) {
+        if self.handle.is_some() {
+            self.stop_thread();
+            let mut err = io::stderr().lock();
+            let _ = write!(err, "\r\x1b[2K");
+            let _ = err.flush();
+        }
+    }
+}
+
+fn finish_display(display: Option<StatusDisplay>, message: &str) {
+    if let Some(d) = display {
+        d.finish(message);
+    }
+}
 
 /// Publish scan state to `/run/user/<uid>/face-auth-status` for the lock-screen
 /// indicator extension.
@@ -188,36 +273,66 @@ fn main() {
 
     let scan_duration = config.scan_duration_ms();
     let scan_interval = config.scan_interval_ms();
+    let max_attempts = config.max_attempts();
+
+    // If the user has not enrolled a face yet, fall back to password
+    // immediately without loading ONNX models or printing misleading messages.
+    if let Err(e) = EmbeddingStore::load(&info.name, &config.embeddings_dir()) {
+        tracing::debug!(user = %info.name, error = %e, "no usable face templates; skipping");
+        fail_auth(&format!("no enrolled face templates for '{}'", info.name));
+    }
+
+    let messages: Messages = Locale::detect().messages();
+    let display = StatusDisplay::start(messages.scanning);
 
     let mut auth = match FaceAuth::new(config) {
         Ok(a) => a,
-        Err(e) => fail_setup(&format!("init error: {e}")),
+        Err(e) => {
+            finish_display(display, messages.failed);
+            fail_setup(&format!("init error: {e}"));
+        }
     };
 
     tracing::debug!(
         user = %info.name,
         window_ms = scan_duration,
         interval_ms = scan_interval,
+        max_attempts,
         setup = ?t0.elapsed(),
         "starting scan"
     );
 
     write_status(&info, STATUS_SCANNING);
 
-    let result = auth.authenticate_scan(&info.name, scan_duration, scan_interval);
+    let result = auth.authenticate_scan_with_events(
+        &info.name,
+        scan_duration,
+        scan_interval,
+        max_attempts,
+        &mut |event| match event {
+            ScanEvent::AttemptFailed { .. } => {
+                if let Some(d) = display.as_ref() {
+                    d.set_message(messages.retry);
+                }
+            }
+        },
+    );
     tracing::debug!(total = ?t0.elapsed(), "scan finished");
 
     match result {
         Ok(true) => {
             write_status(&info, STATUS_OK);
+            finish_display(display, messages.success);
             std::process::exit(0);
         }
         Ok(false) => {
             write_status(&info, STATUS_FAIL);
+            finish_display(display, messages.failed);
             fail_auth(&format!("face not recognised for '{}'", info.name));
         }
         Err(e) => {
             write_status(&info, STATUS_FAIL);
+            finish_display(display, messages.failed);
             fail_setup(&format!("face authentication error: {e}"));
         }
     }

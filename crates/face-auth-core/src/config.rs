@@ -24,6 +24,7 @@ const DETECTOR_THRESHOLD_RANGE: std::ops::RangeInclusive<f32> = 0.05..=1.0;
 const CAPTURE_TIMEOUT_RANGE: std::ops::RangeInclusive<u64> = 100..=30_000;
 const SCAN_DURATION_RANGE: std::ops::RangeInclusive<u64> = 500..=30_000;
 const SCAN_INTERVAL_RANGE: std::ops::RangeInclusive<u64> = 0..=5_000;
+const MAX_ATTEMPTS_RANGE: std::ops::RangeInclusive<u32> = 1..=20;
 
 #[derive(Debug, Deserialize, Clone)]
 pub struct FaceAuthConfig {
@@ -36,6 +37,7 @@ pub struct FaceAuthConfig {
     pub detector_threshold: Option<f32>,
     pub scan_duration_ms: Option<u64>,
     pub scan_interval_ms: Option<u64>,
+    pub max_attempts: Option<u32>,
 }
 
 impl Default for FaceAuthConfig {
@@ -50,6 +52,7 @@ impl Default for FaceAuthConfig {
             detector_threshold: Some(0.5),
             scan_duration_ms: Some(5000),
             scan_interval_ms: Some(0),
+            max_attempts: Some(5),
         }
     }
 }
@@ -168,6 +171,12 @@ impl FaceAuthConfig {
                 self.scan_interval_ms = Some(v);
             }
         }
+        // Only allow the user to reduce attempts, never increase past policy.
+        if let Some(v) = overlay.max_attempts {
+            if MAX_ATTEMPTS_RANGE.contains(&v) && v <= self.max_attempts() {
+                self.max_attempts = Some(v);
+            }
+        }
 
         // Which IR sensor to use is a preference on a multi-camera machine, so
         // it is honoured — but only after confirming the path really is an IR
@@ -261,6 +270,14 @@ impl FaceAuthConfig {
         self.scan_interval_ms
             .unwrap_or(0)
             .clamp(*SCAN_INTERVAL_RANGE.start(), *SCAN_INTERVAL_RANGE.end())
+    }
+
+    /// Maximum failed recognition/capture attempts before giving up and
+    /// falling back to password authentication.
+    pub fn max_attempts(&self) -> u32 {
+        self.max_attempts
+            .unwrap_or(5)
+            .clamp(*MAX_ATTEMPTS_RANGE.start(), *MAX_ATTEMPTS_RANGE.end())
     }
 }
 
@@ -383,6 +400,24 @@ mod tests {
         cfg.apply_user_overlay(&overlay);
         assert_eq!(cfg.scan_duration_ms(), 8000);
         assert_eq!(cfg.scan_interval_ms(), 0, "out-of-range value ignored");
+    }
+
+    #[test]
+    fn user_overlay_may_only_reduce_max_attempts() {
+        let mut cfg = system_baseline();
+        assert_eq!(cfg.max_attempts(), 5);
+
+        cfg.apply_user_overlay(&FaceAuthConfig {
+            max_attempts: Some(10),
+            ..FaceAuthConfig::default()
+        });
+        assert_eq!(cfg.max_attempts(), 5, "increasing past policy ignored");
+
+        cfg.apply_user_overlay(&FaceAuthConfig {
+            max_attempts: Some(3),
+            ..FaceAuthConfig::default()
+        });
+        assert_eq!(cfg.max_attempts(), 3);
     }
 
     #[test]
