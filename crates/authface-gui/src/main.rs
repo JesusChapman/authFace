@@ -11,6 +11,7 @@ use gtk4::prelude::*;
 use gtk4::{gdk, gio, glib};
 use libadwaita::prelude::*;
 
+mod enroll_dialog;
 mod preview;
 mod welcome;
 use preview::{CaptureController, PreviewEvent};
@@ -857,6 +858,47 @@ fn run_privileged_action(state: &Rc<GuiState>, action: PrivilegedAction) {
     refresh_faces(state);
 
     let args = action.command(&state.username);
+
+    // Use the live animated Face ID radial-tick dialog for Enroll & Improve!
+    if matches!(
+        action,
+        PrivilegedAction::Enroll { .. } | PrivilegedAction::Improve { .. }
+    ) {
+        let (alias_label, is_improve) = match &action {
+            PrivilegedAction::Enroll { alias } => (Some(alias.clone()), false),
+            PrivilegedAction::Improve { id } => {
+                let alias = state
+                    .faces
+                    .borrow()
+                    .iter()
+                    .find(|f| f.id == *id)
+                    .map(|f| f.alias.clone());
+                (alias, true)
+            }
+            _ => (None, false),
+        };
+
+        let s = Rc::clone(state);
+        enroll_dialog::present_enroll_dialog(
+            &state.window,
+            state.locale,
+            state.ui,
+            alias_label.as_deref(),
+            is_improve,
+            ENROLL_FRAMES,
+            args,
+            move |toast_msg| {
+                s.busy.set(false);
+                s.controller.borrow_mut().start();
+                refresh_faces(&s);
+                if !toast_msg.is_empty() {
+                    show_toast(&s, &toast_msg);
+                }
+            },
+        );
+        return;
+    }
+
     let (tx, rx) = async_channel::bounded(1);
 
     std::thread::spawn(move || {

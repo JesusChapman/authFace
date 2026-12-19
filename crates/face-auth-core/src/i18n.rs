@@ -108,6 +108,21 @@ pub struct WelcomeMessages {
     pub slide4_ready_button: &'static str,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EnrollDialogMessages {
+    pub title_enroll: &'static str,
+    pub title_improve: &'static str,
+    pub authorizing: &'static str,
+    pub look_at_camera: &'static str,
+    pub position_face: &'static str,
+    pub capturing_progress: &'static str,
+    pub done_enroll: &'static str,
+    pub done_improve: &'static str,
+    pub failed_title: &'static str,
+    pub close: &'static str,
+    pub done_button: &'static str,
+}
+
 const EN_MESSAGES: Messages = Messages {
     scanning: "Look at the camera to authenticate",
     retry: "Face not recognized, please try again",
@@ -642,6 +657,90 @@ const FR_WELCOME: WelcomeMessages = WelcomeMessages {
     slide4_ready_button: "_Continuer",
 };
 
+const EN_ENROLL_DIALOG: EnrollDialogMessages = EnrollDialogMessages {
+    title_enroll: "Enrolling Face",
+    title_improve: "Improving Recognition",
+    authorizing: "Waiting for administrator authorization…",
+    look_at_camera: "Look straight at the IR camera…",
+    position_face: "Center your face in front of the camera…",
+    capturing_progress: "Capturing infrared frames…",
+    done_enroll: "Face Enrolled!",
+    done_improve: "Recognition Improved!",
+    failed_title: "Could Not Complete Enrollment",
+    close: "_Close",
+    done_button: "_Done",
+};
+
+const ES_ENROLL_DIALOG: EnrollDialogMessages = EnrollDialogMessages {
+    title_enroll: "Registrando rostro",
+    title_improve: "Mejorando reconocimiento",
+    authorizing: "Esperando autorización de administrador…",
+    look_at_camera: "Mira de frente a la cámara infrarroja…",
+    position_face: "Centra tu rostro frente a la cámara…",
+    capturing_progress: "Capturando fotogramas infrarrojos…",
+    done_enroll: "¡Rostro registrado!",
+    done_improve: "¡Reconocimiento mejorado!",
+    failed_title: "No se pudo completar el registro",
+    close: "_Cerrar",
+    done_button: "_Listo",
+};
+
+const PT_ENROLL_DIALOG: EnrollDialogMessages = EnrollDialogMessages {
+    title_enroll: "Cadastrando rosto",
+    title_improve: "Aprimorando reconhecimento",
+    authorizing: "Aguardando autorização de administrador…",
+    look_at_camera: "Olhe diretamente para a câmera infravermelha…",
+    position_face: "Centralize seu rosto em frente à câmera…",
+    capturing_progress: "Capturando quadros infravermelhos…",
+    done_enroll: "Rosto cadastrado!",
+    done_improve: "Reconhecimento aprimorado!",
+    failed_title: "Não foi possível concluir o cadastro",
+    close: "_Fechar",
+    done_button: "_Concluir",
+};
+
+const ZH_ENROLL_DIALOG: EnrollDialogMessages = EnrollDialogMessages {
+    title_enroll: "正在录入人脸",
+    title_improve: "正在优化识别",
+    authorizing: "等待管理员授权…",
+    look_at_camera: "请正视红外摄像头…",
+    position_face: "请将面部置于摄像头正中…",
+    capturing_progress: "正在采集红外图像…",
+    done_enroll: "人脸录入完成！",
+    done_improve: "识别效果已优化！",
+    failed_title: "无法完成录入",
+    close: "关闭(_C)",
+    done_button: "完成(_D)",
+};
+
+const RU_ENROLL_DIALOG: EnrollDialogMessages = EnrollDialogMessages {
+    title_enroll: "Регистрация лица",
+    title_improve: "Улучшение распознавания",
+    authorizing: "Ожидание подтверждения администратора…",
+    look_at_camera: "Смотрите прямо в ИК-камеру…",
+    position_face: "Расположите лицо по центру перед камерой…",
+    capturing_progress: "Захват инфракрасных кадров…",
+    done_enroll: "Лицо зарегистрировано!",
+    done_improve: "Распознавание улучшено!",
+    failed_title: "Не удалось завершить регистрацию",
+    close: "_Закрыть",
+    done_button: "_Готово",
+};
+
+const FR_ENROLL_DIALOG: EnrollDialogMessages = EnrollDialogMessages {
+    title_enroll: "Enregistrement du visage",
+    title_improve: "Amélioration de la reconnaissance",
+    authorizing: "En attente d’autorisation administrateur…",
+    look_at_camera: "Regardez directement la caméra infrarouge…",
+    position_face: "Centrez votre visage devant la caméra…",
+    capturing_progress: "Capture des images infrarouges…",
+    done_enroll: "Visage enregistré !",
+    done_improve: "Reconnaissance améliorée !",
+    failed_title: "Échec de l’enregistrement",
+    close: "_Fermer",
+    done_button: "_Terminer",
+};
+
 impl Locale {
     pub fn messages(self) -> Messages {
         match self {
@@ -673,6 +772,17 @@ impl Locale {
             Locale::Zh => ZH_WELCOME,
             Locale::Ru => RU_WELCOME,
             Locale::Fr => FR_WELCOME,
+        }
+    }
+
+    pub fn enroll_dialog_messages(self) -> EnrollDialogMessages {
+        match self {
+            Locale::En => EN_ENROLL_DIALOG,
+            Locale::Es => ES_ENROLL_DIALOG,
+            Locale::Pt => PT_ENROLL_DIALOG,
+            Locale::Zh => ZH_ENROLL_DIALOG,
+            Locale::Ru => RU_ENROLL_DIALOG,
+            Locale::Fr => FR_ENROLL_DIALOG,
         }
     }
 

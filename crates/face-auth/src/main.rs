@@ -10,7 +10,7 @@ use face_auth_core::storage::EmbeddingStore;
 use face_auth_core::{user, FaceAuth, FaceAuthConfig, ScanEvent};
 use std::env;
 use std::fs::OpenOptions;
-use std::io::{self, IsTerminal, Write};
+use std::io::{IsTerminal, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,21 +28,84 @@ const STATUS_FAIL: &str = "fail";
 const DOT_FRAMES: [&str; 6] = [".  ", ".. ", "...", " ..", "  .", "   "];
 const DOT_FRAME_INTERVAL: Duration = Duration::from_millis(220);
 
-/// Interactive terminal status indicator shown when `stderr` is a TTY (e.g.
-/// `sudo`). Complete no-op on non-interactive PAM callers such as GDM.
+/// Interactive terminal status indicator shown when invoked from a terminal
+/// PAM service (e.g. `sudo`). Because `pam_exec.so` redirects stdout/stderr to
+/// `/dev/null` by default, we open `/dev/tty` (falling back to a validated
+/// `PAM_TTY` pts/tty device) directly while skipping graphical PAM services
+/// such as GDM or swaylock.
 struct StatusDisplay {
+    tty: Arc<Mutex<std::fs::File>>,
     message: Arc<Mutex<&'static str>>,
     stop: Arc<AtomicBool>,
     handle: Option<JoinHandle<()>>,
 }
 
-impl StatusDisplay {
-    fn start(initial_message: &'static str) -> Option<Self> {
-        if !io::stderr().is_terminal() {
+fn is_graphical_service(service: &str) -> bool {
+    let lower = service.to_ascii_lowercase();
+    ["gdm", "sddm", "lightdm", "swaylock", "greetd", "polkit", "hyprlock"]
+        .iter()
+        .any(|prefix| lower.starts_with(prefix))
+}
+
+fn is_safe_tty_path(path: &str) -> bool {
+    if let Some(rest) = path.strip_prefix("/dev/pts/") {
+        return !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit());
+    }
+    if let Some(rest) = path.strip_prefix("/dev/tty") {
+        return !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit());
+    }
+    false
+}
+
+fn open_interactive_tty() -> Option<std::fs::File> {
+    if let Ok(service) = env::var("PAM_SERVICE") {
+        if is_graphical_service(&service) {
             return None;
         }
+    }
+
+    // 1. Prefer the process's controlling terminal when present.
+    if let Ok(file) = OpenOptions::new()
+        .write(true)
+        .custom_flags(libc::O_NOCTTY)
+        .open("/dev/tty")
+    {
+        if file.is_terminal() {
+            return Some(file);
+        }
+    }
+
+    // 2. Fallback to PAM_TTY only if it names a real pts/tty node (never
+    //    following symlinks).
+    if let Ok(pam_tty) = env::var("PAM_TTY") {
+        let candidate = if pam_tty.starts_with('/') {
+            pam_tty
+        } else {
+            format!("/dev/{pam_tty}")
+        };
+        if is_safe_tty_path(&candidate) {
+            if let Ok(file) = OpenOptions::new()
+                .write(true)
+                .custom_flags(libc::O_NOFOLLOW | libc::O_NOCTTY)
+                .open(&candidate)
+            {
+                if file.is_terminal() {
+                    return Some(file);
+                }
+            }
+        }
+    }
+
+    None
+}
+
+impl StatusDisplay {
+    fn start(initial_message: &'static str) -> Option<Self> {
+        let file = open_interactive_tty()?;
+        let tty = Arc::new(Mutex::new(file));
         let message = Arc::new(Mutex::new(initial_message));
         let stop = Arc::new(AtomicBool::new(false));
+        let tty_bg = Arc::clone(&tty);
         let msg_bg = Arc::clone(&message);
         let stop_bg = Arc::clone(&stop);
 
@@ -51,15 +114,17 @@ impl StatusDisplay {
             while !stop_bg.load(Ordering::Acquire) {
                 let text = msg_bg.lock().map(|g| *g).unwrap_or(initial_message);
                 let frame = DOT_FRAMES[frame_idx % DOT_FRAMES.len()];
-                let mut err = io::stderr().lock();
-                let _ = write!(err, "\r\x1b[2K{text} {frame}");
-                let _ = err.flush();
+                if let Ok(mut out) = tty_bg.lock() {
+                    let _ = write!(out, "\r\x1b[2K{text} {frame}");
+                    let _ = out.flush();
+                }
                 frame_idx = frame_idx.wrapping_add(1);
                 thread::sleep(DOT_FRAME_INTERVAL);
             }
         });
 
         Some(Self {
+            tty,
             message,
             stop,
             handle: Some(handle),
@@ -81,9 +146,10 @@ impl StatusDisplay {
 
     fn finish(mut self, final_message: &str) {
         self.stop_thread();
-        let mut err = io::stderr().lock();
-        let _ = writeln!(err, "\r\x1b[2K{final_message}");
-        let _ = err.flush();
+        if let Ok(mut out) = self.tty.lock() {
+            let _ = writeln!(out, "\r\x1b[2K{final_message}");
+            let _ = out.flush();
+        }
     }
 }
 
@@ -91,9 +157,10 @@ impl Drop for StatusDisplay {
     fn drop(&mut self) {
         if self.handle.is_some() {
             self.stop_thread();
-            let mut err = io::stderr().lock();
-            let _ = write!(err, "\r\x1b[2K");
-            let _ = err.flush();
+            if let Ok(mut out) = self.tty.lock() {
+                let _ = write!(out, "\r\x1b[2K");
+                let _ = out.flush();
+            }
         }
     }
 }
@@ -336,5 +403,31 @@ fn main() {
             finish_display(display, messages.failed);
             fail_setup(&format!("face authentication error: {e}"));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_tty_paths() {
+        assert!(is_safe_tty_path("/dev/pts/0"));
+        assert!(is_safe_tty_path("/dev/pts/12"));
+        assert!(is_safe_tty_path("/dev/tty1"));
+        assert!(!is_safe_tty_path("/dev/tty"));
+        assert!(!is_safe_tty_path("/dev/pts/../null"));
+        assert!(!is_safe_tty_path("/etc/passwd"));
+        assert!(!is_safe_tty_path(":0"));
+    }
+
+    #[test]
+    fn skips_graphical_pam_services() {
+        assert!(is_graphical_service("gdm-password"));
+        assert!(is_graphical_service("swaylock"));
+        assert!(is_graphical_service("polkit-1"));
+        assert!(!is_graphical_service("sudo"));
+        assert!(!is_graphical_service("sudo-i"));
+        assert!(!is_graphical_service("login"));
     }
 }

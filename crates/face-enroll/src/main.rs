@@ -4,6 +4,7 @@ use face_auth_core::{
     delete_profile, rename_profile, sync_user_metadata, user, EnrollProgress, FaceAuth,
     FaceAuthConfig,
 };
+use std::io::Write;
 use std::path::Path;
 use tracing_subscriber::{fmt, EnvFilter};
 
@@ -219,24 +220,27 @@ fn main() -> anyhow::Result<()> {
 
     let mut auth = FaceAuth::new(config)?;
 
-    let mut progress = |p: EnrollProgress| match p {
-        EnrollProgress::Capturing {
-            captured,
-            wanted,
-            attempt,
-        } => {
-            println!(
-                "Capturing frame {}/{} (attempt {})...",
-                captured + 1,
+    let mut progress = |p: EnrollProgress| {
+        match p {
+            EnrollProgress::Capturing {
+                captured,
                 wanted,
-                attempt
-            );
+                attempt,
+            } => {
+                println!(
+                    "Capturing frame {}/{} (attempt {})...",
+                    captured + 1,
+                    wanted,
+                    attempt
+                );
+            }
+            EnrollProgress::NoContent => println!("  nothing in frame, retrying..."),
+            EnrollProgress::NoFace => println!("  no face detected, retrying..."),
+            EnrollProgress::Captured { captured, wanted } => {
+                println!("  captured {captured}/{wanted}");
+            }
         }
-        EnrollProgress::NoContent => println!("  nothing in frame, retrying..."),
-        EnrollProgress::NoFace => println!("  no face detected, retrying..."),
-        EnrollProgress::Captured { captured, wanted } => {
-            println!("  captured {captured}/{wanted}");
-        }
+        let _ = std::io::stdout().flush();
     };
 
     if args.improve {

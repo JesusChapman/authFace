@@ -133,7 +133,10 @@ impl FaceAuth {
         tracing::debug!(elapsed = ?t0.elapsed(), "camera open");
 
         let max_attempts = max_attempts.max(1);
-        let deadline = Instant::now() + Duration::from_millis(duration_ms);
+        let attempt_window = attempt_window_duration(duration_ms, max_attempts);
+        let scan_start = Instant::now();
+        let deadline = scan_start + Duration::from_millis(duration_ms);
+        let mut attempt_start = scan_start;
         let mut frame_num: usize = 0;
         let mut failed_attempts: u32 = 0;
         let mut consecutive_errors = 0u32;
@@ -146,6 +149,31 @@ impl FaceAuth {
             if !sleep.is_zero() {
                 std::thread::sleep(sleep);
             }
+        };
+
+        // Advance the logical attempt counter at most once per `attempt_window`
+        // so a fast camera/CPU cannot burn all 5 attempts in ~300ms while the
+        // user is still turning to face the sensor.
+        let mut advance_attempt_if_elapsed = |attempt_start: &mut Instant,
+                                              failed_attempts: &mut u32|
+         -> bool {
+            if attempt_start.elapsed() >= attempt_window {
+                *failed_attempts += 1;
+                *attempt_start = Instant::now();
+                tracing::debug!(
+                    failed_attempts = *failed_attempts,
+                    max_attempts,
+                    "attempt window elapsed without match"
+                );
+                if *failed_attempts >= max_attempts {
+                    return true;
+                }
+                on_event(ScanEvent::AttemptFailed {
+                    attempt: *failed_attempts,
+                    max_attempts,
+                });
+            }
+            false
         };
 
         loop {
@@ -175,13 +203,11 @@ impl FaceAuth {
                 }
                 Err(e) => {
                     consecutive_errors += 1;
-                    failed_attempts += 1;
-                    tracing::warn!(frame = frame_num, failed_attempts, error = %e, "capture failed");
-                    on_event(ScanEvent::AttemptFailed {
-                        attempt: failed_attempts,
-                        max_attempts,
-                    });
-                    if failed_attempts >= max_attempts || consecutive_errors >= 3 {
+                    tracing::warn!(frame = frame_num, consecutive_errors, error = %e, "capture failed");
+                    if consecutive_errors >= 3 {
+                        return Err(e);
+                    }
+                    if advance_attempt_if_elapsed(&mut attempt_start, &mut failed_attempts) {
                         return Err(e);
                     }
                     nap(deadline);
@@ -193,6 +219,9 @@ impl FaceAuth {
             if quality != FrameQuality::Ok {
                 tracing::trace!(frame = frame_num, %quality, "frame rejected");
                 last_reject = Some(quality);
+                if advance_attempt_if_elapsed(&mut attempt_start, &mut failed_attempts) {
+                    return Ok(false);
+                }
                 nap(deadline);
                 continue;
             }
@@ -201,6 +230,9 @@ impl FaceAuth {
             crate::preprocess::histogram_equalize(&mut frame);
 
             if !self.detector.detect(&frame)? {
+                if advance_attempt_if_elapsed(&mut attempt_start, &mut failed_attempts) {
+                    return Ok(false);
+                }
                 nap(deadline);
                 continue;
             }
@@ -213,15 +245,10 @@ impl FaceAuth {
                 return Ok(true);
             }
 
-            failed_attempts += 1;
-            tracing::debug!(frame = frame_num, failed_attempts, max_attempts, "face did not match");
-            if failed_attempts >= max_attempts {
+            tracing::debug!(frame = frame_num, "frame did not match");
+            if advance_attempt_if_elapsed(&mut attempt_start, &mut failed_attempts) {
                 return Ok(false);
             }
-            on_event(ScanEvent::AttemptFailed {
-                attempt: failed_attempts,
-                max_attempts,
-            });
 
             nap(deadline);
         }
@@ -496,6 +523,13 @@ pub fn sync_user_metadata(
     Ok(count)
 }
 
+/// Minimum pacing per logical failed attempt so rapid non-matching frames
+/// never exhaust `max_attempts` before the user has time to face the camera.
+fn attempt_window_duration(duration_ms: u64, max_attempts: u32) -> Duration {
+    let per_attempt = duration_ms / u64::from(max_attempts.max(1));
+    Duration::from_millis(per_attempt.max(700))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -505,5 +539,12 @@ mod tests {
         let config = FaceAuthConfig::default();
         assert_eq!(config.threshold(), 0.6);
         assert!(config.validate().is_ok());
+    }
+
+    #[test]
+    fn attempt_window_paces_retries_across_scan_duration() {
+        assert_eq!(attempt_window_duration(5000, 5), Duration::from_millis(1000));
+        assert_eq!(attempt_window_duration(10_000, 5), Duration::from_millis(2000));
+        assert_eq!(attempt_window_duration(2000, 5), Duration::from_millis(700));
     }
 }
