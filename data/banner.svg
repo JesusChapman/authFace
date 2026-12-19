@@ -123,20 +123,20 @@
     </g>
 
     <!-- Right-side typography & Adwaita pill badges -->
-    <g transform="translate(456, 0)">
+    <g transform="translate(456, 20)">
       <!-- Eyebrow tag -->
-      <rect x="0" y="96" width="144" height="30" rx="15" fill="#57e389" fill-opacity="0.16" stroke="#57e389" stroke-opacity="0.45" stroke-width="1"/>
-      <circle cx="18" cy="111" r="4.5" fill="#57e389"/>
-      <text x="32" y="116" font-family="Cantarell, Inter, Adwaita Sans, DejaVu Sans, sans-serif" font-size="14" font-weight="700" fill="#8ff0a4" letter-spacing="0.5">RELEASE 0.2.0</text>
+      <rect x="0" y="90" width="144" height="30" rx="15" fill="#57e389" fill-opacity="0.16" stroke="#57e389" stroke-opacity="0.45" stroke-width="1"/>
+      <circle cx="18" cy="105" r="4.5" fill="#57e389"/>
+      <text x="32" y="110" font-family="Cantarell, Inter, Adwaita Sans, DejaVu Sans, sans-serif" font-size="14" font-weight="700" fill="#8ff0a4" letter-spacing="0.5">RELEASE 0.2.0</text>
 
       <!-- Main Title -->
-      <text x="0" y="196" font-family="Cantarell, Inter, Adwaita Sans, DejaVu Sans, sans-serif" font-size="78" font-weight="800" fill="#ffffff" letter-spacing="-1.5">authFace</text>
+      <text x="0" y="190" font-family="Cantarell, Inter, Adwaita Sans, DejaVu Sans, sans-serif" font-size="78" font-weight="800" fill="#ffffff" letter-spacing="-1.5">authFace</text>
 
       <!-- Subtitle -->
-      <text x="2" y="244" font-family="Cantarell, Inter, Adwaita Sans, DejaVu Sans, sans-serif" font-size="25" font-weight="500" fill="#c7dcf7">Infrared Face Unlock for Linux · GNOME &amp; sudo</text>
+      <text x="2" y="238" font-family="Cantarell, Inter, Adwaita Sans, DejaVu Sans, sans-serif" font-size="24" font-weight="500" fill="#c7dcf7">Infrared Face Unlock for Fedora Linux (and CentOS Stream)</text>
 
       <!-- Feature Pill Chips -->
-      <g transform="translate(0, 276)">
+      <g transform="translate(0, 272)">
         <!-- Chip 1 -->
         <rect x="0" y="0" width="156" height="38" rx="19" fill="#ffffff" fill-opacity="0.09" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1"/>
         <text x="78" y="24" text-anchor="middle" font-family="Cantarell, Inter, Adwaita Sans, DejaVu Sans, sans-serif" font-size="15" font-weight="600" fill="#f6f5f4">Fedora Copr</text>
@@ -146,16 +146,9 @@
         <text x="253" y="24" text-anchor="middle" font-family="Cantarell, Inter, Adwaita Sans, DejaVu Sans, sans-serif" font-size="15" font-weight="600" fill="#f6f5f4">GNOME 45–51</text>
 
         <!-- Chip 3 -->
-        <rect x="350" y="0" width="168" height="38" rx="19" fill="#ffffff" fill-opacity="0.09" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1"/>
-        <text x="434" y="24" text-anchor="middle" font-family="Cantarell, Inter, Adwaita Sans, DejaVu Sans, sans-serif" font-size="15" font-weight="600" fill="#f6f5f4">GTK4 · Adwaita</text>
-
-        <!-- Chip 4 -->
-        <rect x="532" y="0" width="174" height="38" rx="19" fill="#ffffff" fill-opacity="0.09" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1"/>
-        <text x="619" y="24" text-anchor="middle" font-family="Cantarell, Inter, Adwaita Sans, DejaVu Sans, sans-serif" font-size="15" font-weight="600" fill="#f6f5f4">6 Languages</text>
+        <rect x="350" y="0" width="196" height="38" rx="19" fill="#ffffff" fill-opacity="0.09" stroke="#ffffff" stroke-opacity="0.18" stroke-width="1"/>
+        <text x="448" y="24" text-anchor="middle" font-family="Cantarell, Inter, Adwaita Sans, DejaVu Sans, sans-serif" font-size="15" font-weight="600" fill="#f6f5f4">GTK4 · Libadwaita</text>
       </g>
-
-      <!-- Subtle author footer -->
-      <text x="2" y="356" font-family="Cantarell, Inter, Adwaita Sans, DejaVu Sans, sans-serif" font-size="15" font-weight="500" fill="#99c1f1" opacity="0.80">dev.jesuschapman.authface  ·  JesusChapman</text>
     </g>
 
     <!-- Subtle inner border frame -->
