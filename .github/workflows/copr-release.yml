@@ -1,0 +1,88 @@
+name: Build & Publish to Fedora Copr
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git tag or branch to build on Copr (e.g. v0.1.0)"
+        required: true
+        default: "main"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  copr-build:
+    name: Trigger Fedora Copr SCM build
+    runs-on: ubuntu-latest
+    container:
+      image: registry.fedoraproject.org/fedora:latest
+
+    steps:
+      - name: Install required tools
+        run: dnf -y install copr-cli git gnupg2
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.event.release.tag_name }}
+          fetch-depth: 0
+
+      - name: Verify release tag GPG signature
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          EXPECTED_FPR: 3457E8216109BA06A7D9A9BF6816AC0A46818D7D
+        run: |
+          set -euo pipefail
+          gpg --import packaging/maintainer.asc
+          gpg --with-colons --fingerprint "$EXPECTED_FPR" >/dev/null
+          echo "${EXPECTED_FPR}:6:" | gpg --import-ownertrust
+          git verify-tag "$TAG"
+
+      - name: Check tag matches RPM spec Version
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          TAG_VER="${TAG#v}"
+          SPEC_VER="$(awk '/^Version:/ {print $2; exit}' packaging/authface.spec)"
+          echo "Tag version:  $TAG_VER"
+          echo "Spec version: $SPEC_VER"
+          if [ "$TAG_VER" != "$SPEC_VER" ]; then
+            echo "::error::Tag version ($TAG_VER) does not match packaging/authface.spec Version ($SPEC_VER)."
+            exit 1
+          fi
+
+      - name: Configure Copr credentials
+        env:
+          COPR_CONFIG: ${{ secrets.COPR_CONFIG }}
+        run: |
+          set -euo pipefail
+          if [ -z "$COPR_CONFIG" ]; then
+            echo "::error::Missing repository secret COPR_CONFIG. Copy your config from https://copr.fedorainfracloud.org/api/ into GitHub Secrets."
+            exit 1
+          fi
+          mkdir -p "$HOME/.config"
+          printf '%s\n' "$COPR_CONFIG" > "$HOME/.config/copr"
+          chmod 600 "$HOME/.config/copr"
+
+      - name: Trigger Copr SCM build
+        env:
+          CLONE_URL: "https://github.com/${{ github.repository }}.git"
+          COMMITTISH: ${{ github.event_name == 'workflow_dispatch' && inputs.ref || github.event.release.tag_name }}
+          COPR_PROJECT: jesuschapman/authface
+        run: |
+          set -euo pipefail
+          echo "Triggering Copr build for ${COPR_PROJECT} @ ${COMMITTISH}"
+          copr-cli buildscm \
+            --clone-url "$CLONE_URL" \
+            --commit "$COMMITTISH" \
+            --spec packaging/authface.spec \
+            --method make_srpm \
+            --nowait \
+            "$COPR_PROJECT"

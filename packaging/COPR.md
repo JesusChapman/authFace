@@ -64,6 +64,38 @@ En Fedora Copr existen **dos capas de firma**:
 
 ---
 
+## Automatización en cada GitHub Release (recomendado)
+
+El repositorio incluye [copr-release.yml](../.github/workflows/copr-release.yml), que al publicar una **GitHub Release** (o al lanzarlo manualmente con `workflow_dispatch`):
+
+1. Verifica la **firma GPG del tag** contra [maintainer.asc](maintainer.asc) (`3457E8216109BA06A7D9A9BF6816AC0A46818D7D`).
+2. Comprueba que la versión del tag (p. ej. `v0.1.0` → `0.1.0`) coincida con `Version:` en `packaging/authface.spec`.
+3. Dispara automáticamente `copr-cli buildscm --commit <tag> --spec packaging/authface.spec --method make_srpm --nowait jesuschapman/authface`.
+
+### Configuración única del secreto `COPR_CONFIG`
+
+1. Entra a **https://copr.fedorainfracloud.org/api/** y copia el bloque de configuración `[copr-cli]` en `~/.config/copr` (`chmod 600 ~/.config/copr`).
+2. Súbelo como secreto de GitHub usando `gh`:
+   ```bash
+   gh secret set COPR_CONFIG --repo JesusChapman/authFace < ~/.config/copr
+   ```
+   *(También puedes pegarlo en **Settings → Secrets and variables → Actions → New repository secret** con nombre `COPR_CONFIG`.)*
+
+### Flujo normal para cada nueva versión
+
+```bash
+# 1. Actualiza Version: y %changelog en packaging/authface.spec
+# 2. Haz commit firmado y tag firmado
+git commit -S -m "chore: release v0.2.0"
+git tag -s v0.2.0 -m "authFace 0.2.0"
+git push origin main v0.2.0
+
+# 3. Publica la release (dispara Copr automáticamente)
+gh release create v0.2.0 --generate-notes
+```
+
+---
+
 ## Prueba local (opcional)
 
 Instalar herramientas en Fedora:
