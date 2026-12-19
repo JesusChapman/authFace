@@ -1,5 +1,5 @@
 #!/usr/bin/bash
-# Manage authFace PAM integration for sudo, gdm-password, and swaylock.
+# Manage authFace PAM integration for sudo, gdm-password, polkit-1, and swaylock.
 # Handles both traditional /etc/pam.d and stateless /usr/lib/pam.d (Fedora 45+).
 set -euo pipefail
 
@@ -8,7 +8,7 @@ PAM_LINE="auth       sufficient  pam_exec.so quiet ${FACE_AUTH_BIN}"
 PAM_PATTERN='pam_exec\.so.*/usr(/local)?/bin/face-auth'
 ETC_PAM_DIR="/etc/pam.d"
 VENDOR_PAM_DIR="/usr/lib/pam.d"
-SERVICES=("sudo" "gdm-password" "swaylock")
+SERVICES=("sudo" "gdm-password" "polkit-1" "swaylock")
 
 enable_service() {
     local service="$1"

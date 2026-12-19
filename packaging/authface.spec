@@ -2,8 +2,8 @@
 %global ext_uuid authface-scan-indicator@jesuschapman.dev
 
 Name:           authface
-Version:        0.2.0
-Release:        2%{?dist}
+Version:        0.2.1
+Release:        1%{?dist}
 Summary:        Windows Hello-style IR camera face unlock for Linux
 License:        MIT
 URL:            https://github.com/JesusChapman/authFace
@@ -47,9 +47,9 @@ for Linux via PAM (pam_exec.so), with automatic password fallback.
 
 This package includes the core face-auth and face-enroll binaries, ONNX models
 (InsightFace MobileFaceNet w600k_mbf and Ultra-Light-Fast face detector),
-SELinux policy for lock-screen access, Polkit actions, and automatic PAM
-integration for sudo, GDM/lock screen (including /usr/lib/pam.d on Fedora),
-and swaylock.
+SELinux policy for lock-screen and Polkit access, Polkit actions, and
+automatic PAM integration for sudo, GDM/lock screen (including /usr/lib/pam.d
+on Fedora), polkit-1, and swaylock.
 
 %package gui
 Summary:        GTK4/libadwaita settings GUI for authFace
@@ -193,9 +193,12 @@ fi
 %{_datadir}/gnome-shell/extensions/%{ext_uuid}/
 
 %changelog
-* Sat Dec 19 2026 JesusChapman <developer@jesuschapman.me> - 0.2.0-2
+* Sat Dec 19 2026 JesusChapman <developer@jesuschapman.me> - 0.2.1-1
+- Add native Face ID avatar animation inside GNOME Shell Polkit authentication dialogs (replacing the profile avatar during IR scan and restoring it on password fallback)
+- Add native GNOME Shell ModalDialog with Face ID animation for graphical sudo prompts when running inside an unlocked GNOME session (with instant "Use Password" cancellation and automatic TTY fallback for SSH/VT)
+- Enable automatic polkit-1 PAM integration in authface-pam-setup and add SELinux policy rule for policykit_auth_t
 - Fix GNOME Shell 46-51 extension load error by replacing removed Clutter.Point with set_pivot_point(0.5, 0.5)
-- Enable aarch64 builds alongside x86_64 and add Linux LP64 V4L2 ABI layout assertions
+- Enable aarch64 builds alongside x86_64 and verify Linux LP64 V4L2 ABI layout
 
 * Fri Dec 18 2026 JesusChapman <developer@jesuschapman.me> - 0.2.0-1
 - Redesign authface-gui following GNOME HIG and libadwaita guidelines (AdwApplicationWindow, AdwPreferencesPage, AdwAlertDialog, AdwAboutDialog with Credits)

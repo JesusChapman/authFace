@@ -184,7 +184,7 @@ dependencies = [
 
 [[package]]
 name = "authface-gui"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -733,7 +733,7 @@ dependencies = [
 
 [[package]]
 name = "face-auth"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "face-auth-core",
@@ -744,7 +744,7 @@ dependencies = [
 
 [[package]]
 name = "face-auth-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "byteorder",
@@ -764,7 +764,7 @@ dependencies = [
 
 [[package]]
 name = "face-enroll"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "clap",

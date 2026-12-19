@@ -9,9 +9,9 @@ use face_auth_core::i18n::{Locale, Messages};
 use face_auth_core::storage::EmbeddingStore;
 use face_auth_core::{user, FaceAuth, FaceAuthConfig, ScanEvent};
 use std::env;
-use std::fs::OpenOptions;
-use std::io::{IsTerminal, Write};
-use std::os::unix::fs::OpenOptionsExt;
+use std::fs::{self, OpenOptions};
+use std::io::{IsTerminal, Read, Write};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -23,6 +23,11 @@ use tracing_subscriber::{fmt, EnvFilter};
 const STATUS_SCANNING: &str = "scanning";
 const STATUS_OK: &str = "ok";
 const STATUS_FAIL: &str = "fail";
+const STATUS_CANCELLED: &str = "cancelled";
+
+/// Brief visual hold after Polkit face approval so the native GNOME Polkit
+/// dialog can complete its green Face ID checkmark morph before dismissing.
+const POLKIT_OK_HOLD: Duration = Duration::from_millis(480);
 
 /// Three-dot wave moving left to right across the status line.
 const DOT_FRAMES: [&str; 6] = [".  ", ".. ", "...", " ..", "  .", "   "];
@@ -171,8 +176,8 @@ fn finish_display(display: Option<StatusDisplay>, message: &str) {
     }
 }
 
-/// Publish scan state to `/run/user/<uid>/face-auth-status` for the lock-screen
-/// indicator extension.
+/// Publish scan state to `/run/user/<uid>/face-auth-status` for the GNOME
+/// Shell scan indicator (lock screen, Polkit dialog, and sudo modal dialog).
 ///
 /// This process runs as root while the target directory belongs to the user,
 /// so the write must not follow a symlink: without `O_NOFOLLOW` a user could
@@ -182,12 +187,29 @@ fn finish_display(display: Option<StatusDisplay>, message: &str) {
 /// The file stays root-owned; the extension can still unlink it, because
 /// removing a directory entry needs write permission on the directory (which
 /// the user owns), not on the file.
-fn write_status(info: &user::UserInfo, status: &str) {
+fn write_status(
+    info: &user::UserInfo,
+    status: &str,
+    service: &str,
+    command: Option<&str>,
+) {
     let dir = PathBuf::from(format!("/run/user/{}", info.uid));
     if !dir.is_dir() {
         return;
     }
     let path = dir.join("face-auth-status");
+
+    let mut payload = String::from(status);
+    if !service.is_empty() {
+        payload.push_str("\nservice=");
+        payload.push_str(service);
+    }
+    if let Some(cmd) = command {
+        if !cmd.is_empty() {
+            payload.push_str("\ncommand=");
+            payload.push_str(cmd);
+        }
+    }
 
     let result = OpenOptions::new()
         .write(true)
@@ -196,11 +218,208 @@ fn write_status(info: &user::UserInfo, status: &str) {
         .mode(0o644)
         .custom_flags(libc::O_NOFOLLOW)
         .open(&path)
-        .and_then(|mut f| f.write_all(status.as_bytes()));
+        .and_then(|mut f| f.write_all(payload.as_bytes()));
 
     if let Err(e) = result {
         tracing::debug!("could not write scan status to {}: {e}", path.display());
     }
+}
+
+fn cancel_marker_path(info: &user::UserInfo) -> PathBuf {
+    PathBuf::from(format!("/run/user/{}/face-auth-cancel", info.uid))
+}
+
+fn clear_cancel_marker(info: &user::UserInfo) {
+    let path = cancel_marker_path(info);
+    if let Ok(meta) = fs::symlink_metadata(&path) {
+        if meta.file_type().is_file() {
+            let _ = fs::remove_file(&path);
+        }
+    }
+}
+
+fn is_cancelled(info: &user::UserInfo) -> bool {
+    let path = cancel_marker_path(info);
+    match fs::symlink_metadata(&path) {
+        Ok(meta) => meta.file_type().is_file() && meta.uid() == info.uid,
+        Err(_) => false,
+    }
+}
+
+fn pam_service() -> String {
+    env::var("PAM_SERVICE")
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase()
+}
+
+fn is_virtual_console_tty() -> bool {
+    let Ok(pam_tty) = env::var("PAM_TTY") else {
+        return false;
+    };
+    let trimmed = pam_tty.trim();
+    let rest = trimmed
+        .strip_prefix("/dev/tty")
+        .or_else(|| trimmed.strip_prefix("tty"));
+    matches!(rest, Some(r) if !r.is_empty() && r.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn parse_proc_stat(stat: &str) -> Option<(&str, u32)> {
+    let lparen = stat.find('(')?;
+    let rparen = stat.rfind(')')?;
+    if rparen <= lparen {
+        return None;
+    }
+    let comm = &stat[lparen + 1..rparen];
+    let after = stat.get(rparen + 2..)?;
+    let mut fields = after.split_whitespace();
+    let _state = fields.next()?;
+    let ppid: u32 = fields.next()?.parse().ok()?;
+    Some((comm, ppid))
+}
+
+fn ancestor_is_sshd() -> bool {
+    let mut pid = unsafe { libc::getppid() } as u32;
+    for _ in 0..32 {
+        if pid <= 1 {
+            break;
+        }
+        let Ok(stat) = fs::read_to_string(format!("/proc/{pid}/stat")) else {
+            break;
+        };
+        let Some((comm, ppid)) = parse_proc_stat(&stat) else {
+            break;
+        };
+        if comm == "sshd" || comm == "sshd-session" {
+            return true;
+        }
+        if ppid == pid {
+            break;
+        }
+        pid = ppid;
+    }
+    false
+}
+
+fn parse_gnome_ext_marker(contents: &str) -> Option<(u32, &str)> {
+    let mut lines = contents.lines();
+    let pid: u32 = lines.next()?.trim().parse().ok()?;
+    let mode = lines.next().map(str::trim).unwrap_or("user");
+    Some((pid, mode))
+}
+
+/// Returns true when the user has a live, unlocked GNOME Shell session running
+/// the authFace extension and this PAM invocation is on a local graphical
+/// terminal (not SSH and not a raw Linux VT).
+fn has_active_gnome_desktop(info: &user::UserInfo) -> bool {
+    if is_virtual_console_tty() || ancestor_is_sshd() {
+        return false;
+    }
+
+    let path = PathBuf::from(format!("/run/user/{}/face-auth-gnome-ext", info.uid));
+    let Ok(mut file) = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(&path)
+    else {
+        return false;
+    };
+
+    let Ok(meta) = file.metadata() else {
+        return false;
+    };
+    if !meta.file_type().is_file() || meta.uid() != info.uid || meta.len() > 128 {
+        return false;
+    }
+
+    let mut buf = String::new();
+    if file.read_to_string(&mut buf).is_err() {
+        return false;
+    }
+    let Some((pid, mode)) = parse_gnome_ext_marker(&buf) else {
+        return false;
+    };
+    if mode != "user" {
+        return false;
+    }
+
+    let Ok(comm) = fs::read_to_string(format!("/proc/{pid}/comm")) else {
+        return false;
+    };
+    comm.trim().starts_with("gnome-shell")
+}
+
+/// Extract a short, sanitized display command from a `sudo` parent process's
+/// `/proc/<ppid>/cmdline` so the GNOME sudo Face ID dialog can show what is
+/// being elevated (mirroring Polkit's "Authentication is needed to run ...").
+fn parse_sudo_cmdline(raw: &[u8]) -> Option<String> {
+    let args: Vec<String> = raw
+        .split(|&b| b == 0)
+        .filter(|s| !s.is_empty())
+        .map(|s| String::from_utf8_lossy(s).into_owned())
+        .collect();
+    let first = args.first()?;
+    let prog = first.rsplit('/').next().unwrap_or(first);
+    if prog != "sudo" {
+        return None;
+    }
+
+    let mut i = 1;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        if arg == "--" {
+            i += 1;
+            break;
+        }
+        if !arg.starts_with('-') || arg == "-" {
+            break;
+        }
+        // Options that consume a following argument.
+        if matches!(
+            arg,
+            "-u" | "-g" | "-C" | "-D" | "-h" | "-p" | "-r" | "-R" | "-t" | "-T" | "-U"
+                | "--user"
+                | "--group"
+                | "--chdir"
+                | "--host"
+                | "--prompt"
+                | "--role"
+                | "--chroot"
+                | "--type"
+                | "--command-timeout"
+                | "--other-user"
+        ) {
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+
+    if i >= args.len() {
+        return None;
+    }
+
+    let joined = args[i..].join(" ");
+    let sanitized: String = joined
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(72)
+        .collect();
+    let trimmed = sanitized.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
+}
+
+fn extract_sudo_command(service: &str) -> Option<String> {
+    if service != "sudo" && service != "sudo-i" {
+        return None;
+    }
+    let ppid = unsafe { libc::getppid() } as u32;
+    let raw = fs::read(format!("/proc/{ppid}/cmdline")).ok()?;
+    parse_sudo_cmdline(&raw)
 }
 
 /// Refuse to authenticate a session that is not physically at this machine.
@@ -349,12 +568,25 @@ fn main() {
         fail_auth(&format!("no enrolled face templates for '{}'", info.name));
     }
 
+    let service = pam_service();
+    let sudo_cmd = extract_sudo_command(&service);
+    let use_gnome_sudo_dialog =
+        (service == "sudo" || service == "sudo-i") && has_active_gnome_desktop(&info);
+
     let messages: Messages = Locale::detect().messages();
-    let display = StatusDisplay::start(messages.scanning);
+    let display = if use_gnome_sudo_dialog {
+        None
+    } else {
+        StatusDisplay::start(messages.scanning)
+    };
+
+    clear_cancel_marker(&info);
+    write_status(&info, STATUS_SCANNING, &service, sudo_cmd.as_deref());
 
     let mut auth = match FaceAuth::new(config) {
         Ok(a) => a,
         Err(e) => {
+            write_status(&info, STATUS_FAIL, &service, sudo_cmd.as_deref());
             finish_display(display, messages.failed);
             fail_setup(&format!("init error: {e}"));
         }
@@ -362,6 +594,8 @@ fn main() {
 
     tracing::debug!(
         user = %info.name,
+        service = %service,
+        use_gnome_sudo_dialog,
         window_ms = scan_duration,
         interval_ms = scan_interval,
         max_attempts,
@@ -369,37 +603,50 @@ fn main() {
         "starting scan"
     );
 
-    write_status(&info, STATUS_SCANNING);
-
-    let result = auth.authenticate_scan_with_events(
+    let result = auth.authenticate_scan_cancellable(
         &info.name,
         scan_duration,
         scan_interval,
         max_attempts,
         &mut |event| match event {
             ScanEvent::AttemptFailed { attempt, .. } => {
-                write_status(&info, &format!("retry:{attempt}"));
+                write_status(
+                    &info,
+                    &format!("retry:{attempt}"),
+                    &service,
+                    sudo_cmd.as_deref(),
+                );
                 if let Some(d) = display.as_ref() {
                     d.set_message(messages.retry);
                 }
             }
         },
+        &|| is_cancelled(&info),
     );
     tracing::debug!(total = ?t0.elapsed(), "scan finished");
 
+    if is_cancelled(&info) {
+        clear_cancel_marker(&info);
+        write_status(&info, STATUS_CANCELLED, &service, sudo_cmd.as_deref());
+        fail_auth(&format!("face scan cancelled by user for '{}'", info.name));
+    }
+
     match result {
         Ok(true) => {
-            write_status(&info, STATUS_OK);
+            write_status(&info, STATUS_OK, &service, sudo_cmd.as_deref());
+            if service.starts_with("polkit") {
+                thread::sleep(POLKIT_OK_HOLD);
+            }
             finish_display(display, messages.success);
             std::process::exit(0);
         }
         Ok(false) => {
-            write_status(&info, STATUS_FAIL);
+            write_status(&info, STATUS_FAIL, &service, sudo_cmd.as_deref());
             finish_display(display, messages.failed);
             fail_auth(&format!("face not recognised for '{}'", info.name));
         }
         Err(e) => {
-            write_status(&info, STATUS_FAIL);
+            write_status(&info, STATUS_FAIL, &service, sudo_cmd.as_deref());
             finish_display(display, messages.failed);
             fail_setup(&format!("face authentication error: {e}"));
         }
@@ -429,5 +676,33 @@ mod tests {
         assert!(!is_graphical_service("sudo"));
         assert!(!is_graphical_service("sudo-i"));
         assert!(!is_graphical_service("login"));
+    }
+
+    #[test]
+    fn parses_sudo_command_from_cmdline() {
+        assert_eq!(
+            parse_sudo_cmdline(b"sudo\0dnf\0upgrade\0"),
+            Some("dnf upgrade".to_string())
+        );
+        assert_eq!(
+            parse_sudo_cmdline(b"/usr/bin/sudo\0-u\0root\0-E\0/bin/bash\0"),
+            Some("/bin/bash".to_string())
+        );
+        assert_eq!(parse_sudo_cmdline(b"sudo\0-i\0"), None);
+        assert_eq!(parse_sudo_cmdline(b"bash\0-c\0ls\0"), None);
+    }
+
+    #[test]
+    fn parses_gnome_ext_marker_and_proc_stat() {
+        assert_eq!(parse_gnome_ext_marker("4095\nuser\n"), Some((4095, "user")));
+        assert_eq!(
+            parse_gnome_ext_marker("4095\nunlock-dialog\n"),
+            Some((4095, "unlock-dialog"))
+        );
+        assert_eq!(parse_gnome_ext_marker("not-a-pid\n"), None);
+        assert_eq!(
+            parse_proc_stat("1234 (sshd-session) S 100 100 100"),
+            Some(("sshd-session", 100))
+        );
     }
 }

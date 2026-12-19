@@ -125,6 +125,28 @@ impl FaceAuth {
         max_attempts: u32,
         on_event: ScanEventFn<'_>,
     ) -> Result<bool> {
+        self.authenticate_scan_cancellable(
+            user,
+            duration_ms,
+            interval_ms,
+            max_attempts,
+            on_event,
+            &|| false,
+        )
+    }
+
+    /// Like [`FaceAuth::authenticate_scan_with_events`], also polling
+    /// `is_cancelled` between frames so interactive desktop dialogs (e.g. a
+    /// GNOME "Use Password" button) can abort scanning immediately.
+    pub fn authenticate_scan_cancellable(
+        &mut self,
+        user: &str,
+        duration_ms: u64,
+        interval_ms: u64,
+        max_attempts: u32,
+        on_event: ScanEventFn<'_>,
+        is_cancelled: &dyn Fn() -> bool,
+    ) -> Result<bool> {
         let t0 = Instant::now();
         let store = EmbeddingStore::load(user, &self.config.embeddings_dir())?;
         tracing::debug!(elapsed = ?t0.elapsed(), "store loaded");
@@ -177,6 +199,10 @@ impl FaceAuth {
         };
 
         loop {
+            if is_cancelled() {
+                tracing::debug!(frames = frame_num, "scan cancelled by caller");
+                return Ok(false);
+            }
             if Instant::now() >= deadline {
                 // If nothing ever reached the detector, say why: "no match" and
                 // "the illuminator never fired" need very different fixes.

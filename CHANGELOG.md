@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.1] - 2026-12-19
+
+### Added
+- **Native GNOME Polkit Face ID integration (`polkit-1`):**
+  - Added automatic `polkit-1` PAM configuration in `authface-pam-setup` (with stateless `/usr/lib/pam.d/polkit-1` support on Fedora) and SELinux `policykit_auth_t` camera mapping permission in `selinux/face-auth.te`.
+  - Updated `authface-scan-indicator@jesuschapman.dev` (`v2.1.0`) to replace the 96×96 profile avatar inside GNOME Shell's native Polkit authentication dialog (`pkexec`, Settings, Disks, etc.) with the 60 FPS Cairo Face ID animation during scanning, morphing to a green checkmark on approval and cleanly restoring the profile avatar on password fallback.
+- **Graphical GNOME Face ID dialog for `sudo`:**
+  - When `sudo` runs in a local graphical GNOME session with the extension active (automatically skipped over SSH or Linux virtual consoles `tty1–tty6`), `face-auth` suppresses terminal spinner output and opens a native GNOME `ModalDialog` styled identically to Polkit with the 96×96 animated Face ID glyph, elevated command description, user display name, localized live status, and a **"Use Password"** (`Esc`) button that immediately aborts scanning via `authenticate_scan_cancellable`.
+- **`aarch64` packaging & Linux LP64 ABI verification:**
+  - Enabled `aarch64` alongside `x86_64` in `packaging/authface.spec` (Copr builds for Fedora 45 and CentOS Stream 10 on both architectures) and added compile-time + unit-test V4L2 LP64 ABI layout guards in `crates/face-auth-core/src/capture.rs`.
+
+### Fixed
+- Fixed GNOME Shell 46–51 extension startup error (`TypeError: (intermediate value).Point is not a constructor`) by replacing removed `Clutter.Point` with `set_pivot_point(0.5, 0.5)` and `console.error`.
+
+---
+
 ## [0.2.0] - 2026-12-18
 
 ### Added
