@@ -3,7 +3,7 @@
 
 Name:           authface
 Version:        0.2.0
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Windows Hello-style IR camera face unlock for Linux
 License:        MIT
 URL:            https://github.com/JesusChapman/authFace
@@ -193,6 +193,10 @@ fi
 %{_datadir}/gnome-shell/extensions/%{ext_uuid}/
 
 %changelog
+* Sat Dec 19 2026 JesusChapman <developer@jesuschapman.me> - 0.2.0-2
+- Fix GNOME Shell 46-51 extension load error by replacing removed Clutter.Point with set_pivot_point(0.5, 0.5)
+- Enable aarch64 builds alongside x86_64 and add Linux LP64 V4L2 ABI layout assertions
+
 * Fri Dec 18 2026 JesusChapman <developer@jesuschapman.me> - 0.2.0-1
 - Redesign authface-gui following GNOME HIG and libadwaita guidelines (AdwApplicationWindow, AdwPreferencesPage, AdwAlertDialog, AdwAboutDialog with Credits)
 - Add animated GNOME Tour-style onboarding welcome carousel (AdwCarousel) on first run and in the main menu

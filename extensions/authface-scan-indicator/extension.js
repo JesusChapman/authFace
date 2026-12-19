@@ -145,9 +145,9 @@ export default class AuthFaceScanIndicator extends Extension {
         this._actor = new St.Bin({
             reactive: false,
             visible: false,
-            pivot_point: new Clutter.Point({ x: 0.5, y: 0.5 }),
             style: pillStyle('rgba(255, 255, 255, 0.16)'),
         });
+        this._actor.set_pivot_point(0.5, 0.5);
         this._actor.set_child(this._box);
 
         Main.uiGroup.add_child(this._actor);
@@ -219,7 +219,7 @@ export default class AuthFaceScanIndicator extends Extension {
             this._monitor = file.monitor_file(Gio.FileMonitorFlags.NONE, null);
             this._monitorChangedId = this._monitor.connect('changed', () => this._onStatusChanged());
         } catch (e) {
-            logError(e, 'authFace: could not watch scan status file');
+            console.error('authFace: could not watch scan status file:', e);
             this._monitor = null;
             return;
         }
