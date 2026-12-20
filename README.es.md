@@ -1,44 +1,54 @@
-# authFace — Desbloqueo facial por cámara IR para Linux
+# authFace — Autenticación facial para Linux
 
 [English](README.md) | **Español**
 
-<p align="center">
-  <img src="data/banner.svg" alt="authFace — Desbloqueo facial infrarrojo para Linux" width="100%">
-</p>
+
+<p align="center"><img src="./data/dev.jesuschapman.authface.svg" alt="logo"  width="150"></p>
 
 <p align="center">
   <a href="https://copr.fedorainfracloud.org/coprs/jesuschapman/authface/package/authface/">
     <img src="https://copr.fedorainfracloud.org/coprs/jesuschapman/authface/package/authface/status_image/last_build.png" alt="Estado de compilación en Fedora Copr">
   </a>
+  
   <a href="https://github.com/JesusChapman/authFace/actions/workflows/copr-release.yml">
     <img src="https://github.com/JesusChapman/authFace/actions/workflows/copr-release.yml/badge.svg" alt="Build & Publish to Fedora Copr">
   </a>
 </p>
 
-**Autenticación facial infrarroja (IR) al estilo Windows Hello para Linux.**  
-Desarrollado por **JesusChapman** (`developer@jesuschapman.me`) con **empaquetado RPM/Copr para Fedora**, **interfaz nativa GNOME/libadwaita**, **mensajes localizados en terminal para `sudo`** e integración lista para usar con **`sudo` y GNOME/GDM**.
+**Autenticación facial mediante cámaras infrarrojas (IR) compatibles con Windows Hello en Linux.**  
 
 > *Nota: este proyecto es un fork independiente del proyecto original [pfalkingham/authFace](https://github.com/pfalkingham/authFace) (MIT).*
 
 ---
 
+# Advertencia!
+authFace está orientada a ofrecer una satisfactoria experiencia de uso en GNOME, aunque puede ser usado en otros entornos de escritorio y CLI, sus funciónes estéticas están orientadas a integrarse con GNOME y su ecosistema, de momento no admitimos otros escritorios en dichas funciones, cualquier propuesta para cambiar esto, puede ser bienvenida.
+
 ## Características
 
-- **Empaquetado RPM para Fedora / Copr** dividido en 3 paquetes independientes (`authface`, `authface-gui`, `gnome-shell-extension-authface-scan-indicator`) compilados *offline* mediante `.copr/Makefile`.
-- **Releases automatizadas y firmadas** — GitHub Actions verifica la firma GPG del tag contra [`packaging/maintainer.asc`](packaging/maintainer.asc), comprueba que coincida con `packaging/authface.spec` y dispara automáticamente la compilación en Copr.
-- **Integración PAM *out-of-the-box*** mediante `authface-pam-setup` para `sudo`, `gdm-password` (compatible con `/usr/lib/pam.d` en Fedora 45+) y `swaylock`, con limpieza automática al desinstalar.
-- **Mensajes localizados en terminal para `sudo`** — indicador animado de 3 puntos de izquierda a derecha en TTY, disponible en **inglés** (por defecto en código), **español**, **portugués**, **chino**, **ruso** y **francés**, con respaldo en `/etc/locale.conf`.
+- **Con soporte e integración limpia en Fedora Workstation/Silverblue y CentOS Stream** mediante un repositorio rpm en Fedora Corp.
+
+- **Releases automatizadas y firmadas** — GitHub Actions verifica la firma GPG del tag contra [`packaging/maintainer.asc`](packaging/maintainer.asc), comprueba que coincida con `packaging/authface.spec` y dispara automáticamente la compilación en Copr, el código fuente es compilado en el servicio de Fedora, manteniendo transparencia y seguridad en todo momento durante su distribución.
+
+- **Integración PAM *out-of-the-box*** mediante `authface-pam-setup` para `sudo`, `GDM` (compatible con `/usr/lib/pam.d` en Fedora 45+) y `swaylock`, con limpieza automática al desinstalar
+
+- **Mensajes localizados en terminal para `sudo`** durante el proceso de autenticación, incluye una animación dedicada si se ejecuta sudo estando en un escritorio de GNOME.
+
 - **`max_attempts` configurable** (por defecto `5`) junto a `scan_duration_ms` para volver limpiamente al prompt de contraseña tras fallos de reconocimiento o de cámara.
+
 - **Detección robusta de cámaras IR** — reconoce sensores `GREY` de 8 bits incluso cuando V4L2 trunca el nombre a 31 bytes (p. ej. `Integrated Camera: Integrated I`).
-- **Indicador de escaneo para GNOME Shell 45–51** — extensión a nivel de sistema que muestra el estado (escaneando / reconocido / no reconocido) en la pantalla de bloqueo.
+
+- **Indicador de escaneo para GNOME Shell 45–51** — extensión a nivel de sistema que muestra el estado (escaneando / reconocido / no reconocido) en la pantalla de bloqueo en GNOME.
+
 - **Polkit y SELinux incluidos** — mensajes claros en `pkexec` y política `xdm_t` para permitir que GDM capture desde la cámara IR en la pantalla de bloqueo.
-- **Interfaz gráfica GTK4/libadwaita opcional** (`authface-gui`, App ID `dev.jesuschapman.authface`) diseñada según GNOME HIG para vista previa IR en vivo, gestión de perfiles faciales con alias (hasta `max_faces = 5`), selección de cámara, umbral y pruebas.
+
+- **Interfaz gráfica GTK4/libadwaita opcional** (`authface-gui`) una muy cuidada app escrita siguiendo las pautas de diseño de GNOME para gestionar los datos biómetricos de los rostros en el sensor.
 
 ---
 
 ## Paquetes (Fedora Copr)
 
-Un único paquete fuente (SRPM) llamado `authface` genera tres paquetes `.rpm` separados:
+Se distribuyen los siguientes paquetes:
 
 | Paquete | Arquitectura | Contenido |
 |---------|--------------|-----------|
@@ -57,7 +67,7 @@ sudo dnf copr enable jesuschapman/authface
 sudo dnf install authface
 ```
 
-En Fedora Workstation, `authface` recomienda tanto `authface-gui` como `gnome-shell-extension-authface-scan-indicator` para que todo funcione desde el primer momento.
+En Fedora Workstation (o Silverblue), `authface` recomienda tanto `authface-gui` como `gnome-shell-extension-authface-scan-indicator` para que todo funcione desde el primer momento.
 
 - **Solo núcleo (sin GUI ni extensión de GNOME):**
   ```bash
@@ -93,16 +103,15 @@ sudo ./deploy-gui.sh
 
 ## Mensajes en terminal y localización (`sudo`)
 
-Cuando `face-auth` se ejecuta en una TTY interactiva (como `sudo`), muestra una sola línea de estado con tres puntos animados de izquierda a derecha, sin emitir códigos ANSI en llamadas no interactivas (como GDM):
+Cuando `face-auth` se ejecuta en una TTY interactiva (como `sudo`), muestra una sola línea de estado con tres puntos animados, sin emitir códigos ANSI en llamadas no interactivas (como GDM):
 
-- **Escaneando:** `Mire la cámara para autenticar .  `
+- **Escaneando:** `Mire la cámara para autenticar .`
 - **Reintento por error / no coincidencia:** `Rostro no reconocido, reintente nuevamente .. `
 - **Éxito:** `Rostro reconocido`
 - **Fallo final (pasa a pedir contraseña):** `Error: No se pudo reconocer el rostro`
 
 Idiomas soportados: **`en`** (por defecto), **`es`**, **`pt`**, **`zh`**, **`ru`**, **`fr`**.
 
-Orden de detección de idioma: `LC_ALL` → `LC_MESSAGES` → `LANG` → `LANGUAGE` → `/etc/locale.conf` → `en`. Consultar `/etc/locale.conf` permite mantener tu idioma incluso cuando `sudo` / `pam_exec` elimina `LANG`.
 
 Si la cuenta aún no tiene un rostro registrado, `face-auth` omite la carga de modelos ONNX y cae al prompt de contraseña inmediatamente sin mostrar mensajes confusos.
 
@@ -112,7 +121,7 @@ Si la cuenta aún no tiene un rostro registrado, `face-auth` omite la carga de m
 
 Como los métodos biométricos nunca conocen tu contraseña en texto plano, al iniciar sesión tras reiniciar no pueden enviarla a `pam_oo7` ni a `pam_gnome_keyring` (al desbloquear la pantalla de bloqueo no ocurre porque el llavero ya está abierto).
 
-En Fedora 45+ (`oo7-daemon` + `systemd` 258+ con TPM2), `oo7-daemon.service` ya importa la credencial `oo7.keyring-encryption-password`. Si tu equipo tiene TPM2 (`systemd-analyze has-tpm2`), puedes activar el desbloqueo automático:
+En Fedora 45+ (`oo7-daemon` + `systemd` 258+ con TPM2), `oo7-daemon.service` ya importa la credencial `oo7.keyring-encryption-password`. Si tu equipo tiene TPM2 (puedes comprobarlo ejecutando `systemd-analyze has-tpm2`), puedes activar el desbloqueo automático:
 
 ```bash
 mkdir -m 700 -p ~/.config/credstore.encrypted
@@ -127,6 +136,7 @@ systemctl --user restart oo7-daemon.service
 ## Configuración
 
 - **Configuración del sistema:** `/etc/face-auth.toml` (propiedad de `root`, única fuente de confianza para PAM).
+
 - **Preferencias de usuario:** `~/.config/face-auth.toml` (solo puede hacer la autenticación **más estricta**, nunca más débil; `model_path`, `detector_model_path` y `embeddings_dir` se ignoran en PAM).
 
 | Opción | Por defecto | Rango | Notas |
@@ -168,10 +178,10 @@ En sistemas con SELinux activo, el paquete instala `face_auth.pp` (`allow xdm_t 
 - **Identidad y acceso local:** `face-auth` solo confía en `PAM_USER` (resuelto por NSS) y rechaza sesiones remotas (`PAM_RHOST`).
 - **Protección contra enlaces simbólicos:** la configuración de usuario y `/run/user/<uid>/face-auth-status` se abren con `O_NOFOLLOW`.
 - **Cadena de suministro firmada:**
-  - Los commits, tags de release y compilaciones locales de RPM/SRPM se firman con la clave GPG del mantenedor (`3457E8216109BA06A7D9A9BF6816AC0A46818D7D`, clave pública en [`packaging/maintainer.asc`](packaging/maintainer.asc)).
+  - Los commits, tags de release y compilaciones locales de RPM/SRPM se firman con mi clave GPG personal (`3457E8216109BA06A7D9A9BF6816AC0A46818D7D`, clave pública en [`packaging/maintainer.asc`](packaging/maintainer.asc)).
   - Los paquetes compilados en **Fedora Copr** se firman automáticamente con la clave GPG del proyecto Copr y `dnf` los verifica.
   - Los modelos ONNX están fijados a un commit/release concreto y se verifican con SHA-256 al generar el SRPM.
-- **Limitación conocida:** el reconocimiento solo por IR no incluye detección de profundidad/prueba de vida (*liveness*). Úsalo como comodidad adicional junto a tu contraseña, no como sustituto.
+- **Limitación conocida:** el reconocimiento solo por IR no incluye detección de profundidad/prueba de vida (*liveness*). Úsalo como comodidad adicional junto a tu contraseña, no como sustituto. Esto ofrece una seguridad mayor que una autenticación facial por cámara estándar, pero sigue sin ser totalmente invunerable.
 
 ---
 
@@ -192,7 +202,7 @@ journalctl | grep -iE "pam_exec|face-auth" | tail -n 30
 gnome-extensions info authface-scan-indicator@jesuschapman.dev
 ```
 
-Si acabas de instalar o actualizar la extensión de GNOME Shell en Wayland, **cierra sesión y vuelve a entrar** para que GNOME Shell recargue `metadata.json`.
+Si acabas de instalar o actualizar la extensión de GNOME Shell, **cierra sesión y vuelve a entrar** para que GNOME Shell recargue `metadata.json`.
 
 ---
 

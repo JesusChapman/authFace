@@ -1,10 +1,8 @@
-# authFace — IR Camera Face Unlock for Linux
+# authFace — Facial Authentication for Linux
 
 **English** | [Español](README.es.md)
 
-<p align="center">
-  <img src="data/banner.svg" alt="authFace — Infrared Face Unlock for Linux" width="100%">
-</p>
+<p align="center"><img src="./data/dev.jesuschapman.authface.svg" alt="logo" width="150"></p>
 
 <p align="center">
   <a href="https://copr.fedorainfracloud.org/coprs/jesuschapman/authface/package/authface/">
@@ -15,30 +13,40 @@
   </a>
 </p>
 
-**Windows Hello–style infrared (IR) facial authentication for Linux.**  
-Built by **JesusChapman** (`developer@jesuschapman.me`) with first-class **Fedora RPM/Copr packaging**, a **native GNOME/libadwaita GUI**, **localized `sudo` terminal feedback**, and out-of-the-box **`sudo` & GNOME/GDM** integration.
+**Facial authentication using Windows Hello–compatible infrared (IR) cameras on Linux.**
 
 > *Note: This project is an independent fork of [pfalkingham/authFace](https://github.com/pfalkingham/authFace) (MIT).*
 
 ---
 
+# Warning!
+authFace is designed to deliver a polished user experience on GNOME. While it can be used on other desktop environments and from the CLI, its visual features are tailored to integrate with GNOME and its ecosystem. Other desktops are not currently supported for these visual features, though proposals or contributions to change this are welcome.
+
 ## Features
 
-- **Fedora / Copr RPM packaging** split into 3 independent packages (`authface`, `authface-gui`, `gnome-shell-extension-authface-scan-indicator`) built offline via `.copr/Makefile`.
-- **Automated signed releases** — GitHub Actions verifies the release tag's GPG signature against [`packaging/maintainer.asc`](packaging/maintainer.asc), checks it matches `packaging/authface.spec`, and triggers a Copr build automatically.
-- **Out-of-the-box PAM integration** via `authface-pam-setup` for `sudo`, `gdm-password` (supporting Fedora 45+ stateless `/usr/lib/pam.d`), and `swaylock`, with clean rollback on uninstall.
-- **Localized `sudo` terminal feedback** — animated 3-dot indicator on TTYs in **English** (default), **Spanish**, **Portuguese**, **Chinese**, **Russian**, and **French**, with `/etc/locale.conf` fallback.
+- **Clean support and integration on Fedora Workstation/Silverblue and CentOS Stream** via a Fedora Copr RPM repository.
+
+- **Automated signed releases** — GitHub Actions verifies the release tag's GPG signature against [`packaging/maintainer.asc`](packaging/maintainer.asc), checks it matches `packaging/authface.spec`, and automatically triggers the Copr build. The source code is compiled on Fedora's build service, keeping transparency and security throughout distribution.
+
+- **Out-of-the-box PAM integration** via `authface-pam-setup` for `sudo`, `GDM` (supporting Fedora 45+ stateless `/usr/lib/pam.d`), and `swaylock`, with clean rollback on uninstall.
+
+- **Localized terminal messages for `sudo`** during authentication, including a dedicated animation when running `sudo` inside a GNOME desktop session.
+
 - **Configurable `max_attempts`** (default `5`) alongside `scan_duration_ms` so failed recognition/capture attempts fall back cleanly to password auth.
+
 - **Robust IR camera detection** — detects 8-bit `GREY` sensors including V4L2 card names truncated to 31 bytes (e.g. `Integrated Camera: Integrated I`).
-- **GNOME Shell 45–51 scan indicator** — system-wide extension showing scanning / recognised / not recognised status on the lock screen.
+
+- **GNOME Shell 45–51 scan indicator** — system-wide extension showing status (scanning / recognized / not recognized) on the GNOME lock screen.
+
 - **Polkit & SELinux included** — friendly prompts for `pkexec` actions and an `xdm_t` policy allowing GDM lock-screen camera capture.
-- **Optional GTK4/libadwaita GUI** (`authface-gui`, App ID `dev.jesuschapman.authface`) following GNOME HIG for live IR preview, managing named face profiles (up to `max_faces = 5`), camera selection, threshold tuning, and testing.
+
+- **Optional GTK4/libadwaita GUI** (`authface-gui`) — a carefully crafted app following GNOME design guidelines to manage biometric face data on the sensor.
 
 ---
 
 ## Packages (Fedora Copr)
 
-A single Copr source package (`authface`) builds three separate RPM packages:
+The following packages are distributed:
 
 | Package | Arch | Contents |
 |---------|------|----------|
@@ -57,7 +65,7 @@ sudo dnf copr enable jesuschapman/authface
 sudo dnf install authface
 ```
 
-On Fedora Workstation, `authface` recommends both `authface-gui` and `gnome-shell-extension-authface-scan-indicator` so everything works out of the box.
+On Fedora Workstation (or Silverblue), `authface` recommends both `authface-gui` and `gnome-shell-extension-authface-scan-indicator` so everything works out of the box.
 
 - **Headless / core only (no GUI or GNOME extension):**
   ```bash
@@ -93,16 +101,14 @@ sudo ./deploy-gui.sh
 
 ## Terminal Feedback & Localization (`sudo`)
 
-When `face-auth` runs interactively on a TTY (such as `sudo`), it displays a single-line status indicator with a three-dot left-to-right animation and no ANSI noise on non-TTY callers (such as GDM):
+When `face-auth` runs interactively on a TTY (such as `sudo`), it displays a single-line status indicator with three animated dots and no ANSI noise on non-TTY callers (such as GDM):
 
-- **Scanning:** `Look at the camera to authenticate .  `
+- **Scanning:** `Look at the camera to authenticate .`
 - **Retry on error / mismatch:** `Face not recognized, please try again .. `
 - **Success:** `Face recognized`
 - **Final failure (falls back to password):** `Error: Could not recognize face`
 
 Supported locales: **`en`** (default), **`es`**, **`pt`**, **`zh`**, **`ru`**, **`fr`**.
-
-Locale lookup order: `LC_ALL` → `LC_MESSAGES` → `LANG` → `LANGUAGE` → `/etc/locale.conf` → `en`. Reading `/etc/locale.conf` ensures the correct language is still used when `sudo` / `pam_exec` strips `LANG`.
 
 If an account has no enrolled face templates yet, `face-auth` skips model loading and falls back to the password prompt immediately without displaying misleading messages.
 
@@ -112,7 +118,7 @@ If an account has no enrolled face templates yet, `face-auth` skips model loadin
 
 Because biometric authenticators never receive your plaintext password, logging in after a reboot with face unlock cannot pass a password to `pam_oo7` or `pam_gnome_keyring` (screen lock/unlock is unaffected because the keyring is already unlocked).
 
-On Fedora 45+ (`oo7-daemon` + `systemd` 258+ with TPM2), `oo7-daemon.service` already imports the `oo7.keyring-encryption-password` credential. If your machine has a TPM2 chip (`systemd-analyze has-tpm2`), you can opt in to automatic unlock:
+On Fedora 45+ (`oo7-daemon` + `systemd` 258+ with TPM2), `oo7-daemon.service` already imports the `oo7.keyring-encryption-password` credential. If your machine has a TPM2 chip (you can check by running `systemd-analyze has-tpm2`), you can opt in to automatic unlock:
 
 ```bash
 mkdir -m 700 -p ~/.config/credstore.encrypted
@@ -168,10 +174,10 @@ On SELinux-enabled systems, the package installs `face_auth.pp` (`allow xdm_t v4
 - **Identity & locality:** `face-auth` trusts only `PAM_USER` (via NSS) and refuses remote sessions (`PAM_RHOST`).
 - **Symlink protection:** user config overlays and `/run/user/<uid>/face-auth-status` are opened with `O_NOFOLLOW`.
 - **Signed supply chain:**
-  - Git commits, release tags, and local RPM/SRPM builds are signed with the maintainer's GPG key (`3457E8216109BA06A7D9A9BF6816AC0A46818D7D`, public key at [`packaging/maintainer.asc`](packaging/maintainer.asc)).
+  - Git commits, release tags, and local RPM/SRPM builds are signed with my personal GPG key (`3457E8216109BA06A7D9A9BF6816AC0A46818D7D`, public key at [`packaging/maintainer.asc`](packaging/maintainer.asc)).
   - Packages built on **Fedora Copr** are signed automatically with the project's Copr GPG key and verified by `dnf`.
   - ONNX models are pinned by commit/release URL and verified with SHA-256 during SRPM creation.
-- **Known limitation:** IR-only matching has no structured-light depth/liveness check. Treat face unlock as a convenience layer alongside your password, not as a replacement for it.
+- **Known limitation:** IR-only matching has no structured-light depth/liveness check. Treat face unlock as a convenience layer alongside your password, not as a replacement for it. This provides stronger security than standard webcam facial recognition, but it is still not completely invulnerable.
 
 ---
 
@@ -192,7 +198,7 @@ journalctl | grep -iE "pam_exec|face-auth" | tail -n 30
 gnome-extensions info authface-scan-indicator@jesuschapman.dev
 ```
 
-If you just installed or updated the GNOME Shell extension on Wayland, **log out and back in** so GNOME Shell reloads `metadata.json`.
+If you just installed or updated the GNOME Shell extension, **log out and back in** so GNOME Shell reloads `metadata.json`.
 
 ---
 
